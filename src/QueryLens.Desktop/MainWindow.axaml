@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="QueryLens.Desktop.MainWindow"
+        Title="QueryLens"
+        Width="960" Height="640"
+        MinWidth="600" MinHeight="400">
+    <StackPanel Margin="32" Spacing="12">
+        <TextBlock Text="QueryLens" FontSize="28" FontWeight="SemiBold" />
+        <TextBlock Text="Your database diagnostics workspace."
+                   TextWrapping="Wrap" />
+    </StackPanel>
+</Window>
