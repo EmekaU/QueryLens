@@ -11,4 +11,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QueryLens.Data/QueryLens.Data.csproj" />
+    <ProjectReference Include="..\QueryLens.Logging\QueryLens.Logging.csproj" />
+  </ItemGroup>
 </Project>
