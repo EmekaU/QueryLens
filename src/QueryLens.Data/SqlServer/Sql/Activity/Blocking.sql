@@ -2,7 +2,7 @@
 -- A blocker can be idle (no request). -2 and -3 are lock holders that have no session.
 -- -4 and -5 only mean a latch owner is unknown, so they are not part of any chain.
 -- A request waiting on itself is parallelism, not blocking.
-WITH blocked AS (
+WITH /*querylens*/ blocked AS (
     SELECT session_id, blocking_session_id
     FROM sys.dm_exec_requests
     WHERE (blocking_session_id > 0 OR blocking_session_id IN (-2, -3))

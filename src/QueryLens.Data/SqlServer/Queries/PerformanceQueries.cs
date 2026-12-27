@@ -9,25 +9,28 @@ namespace QueryLens.Data.SqlServer.Queries;
 public sealed class PerformanceQueries
 {
     private readonly IAdapter _adapter;
-    private readonly bool _maskSqlText;
 
     /// <param name="maskSqlText">Hides values in SQL text. Turn off only where seeing real data is acceptable.</param>
     public PerformanceQueries(IAdapter adapter, bool maskSqlText = true)
     {
         ArgumentNullException.ThrowIfNull(adapter);
         _adapter = adapter;
-        _maskSqlText = maskSqlText;
+        MaskSqlText = maskSqlText;
     }
 
-    private string? Mask(string? sql) => _maskSqlText ? SqlTextMasker.Mask(sql) : sql;
+    /// <summary>Applies to queries started after it is set.</summary>
+    public bool MaskSqlText { get; set; }
+
+    private string? Mask(string? sql) => MaskSqlText ? SqlTextMasker.Mask(sql) : sql;
 
     /// <summary>Requires permission to view server state.</summary>
     public async Task<IReadOnlyList<MemoryGrant>> GetMemoryGrantsAsync(
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int top = 500)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(top);
         var rows = await _adapter
             .QueryAsync<MemoryGrant>(
-                SqlScripts.Load("Performance.MemoryGrants"), cancellationToken: cancellationToken)
+                SqlScripts.Load("Performance.MemoryGrants"), new { Top = top }, cancellationToken)
             .ConfigureAwait(false);
         return rows.Select(g => g with { SqlText = Mask(g.SqlText) }).ToList();
     }
@@ -38,7 +41,7 @@ public sealed class PerformanceQueries
             SqlScripts.Load("Performance.WaitStats"), cancellationToken: cancellationToken);
 
     /// <summary>
-    /// The top statements by total CPU, total duration and average duration, in one list to sort and filter.
+    /// The top statements by CPU, duration, executions, page reads and used memory, in one list to sort and filter.
     /// Requires permission to view server state.
     /// </summary>
     public async Task<IReadOnlyList<QueryStat>> GetTopQueriesAsync(
@@ -52,6 +55,22 @@ public sealed class PerformanceQueries
         return rows.Select(q => q with { SqlText = Mask(q.SqlText) }).ToList();
     }
 
+    /// <summary>Totals to compare between readings. Requires permission to view server state.</summary>
+    public async Task<IReadOnlyList<QueryCounter>> GetQueryCountersAsync(
+        DateTime? since, CancellationToken cancellationToken = default)
+    {
+        var rows = await _adapter
+            .QueryAsync<QueryCounter>(
+                SqlScripts.Load("Performance.QueryCounters"), new { Since = since }, cancellationToken)
+            .ConfigureAwait(false);
+        return rows.Select(q => q with { SqlText = Mask(q.SqlText) }).ToList();
+    }
+
+    /// <summary>The server's clock, in the same terms as its plan cache times.</summary>
+    public async Task<DateTime> GetServerTimeAsync(CancellationToken cancellationToken = default) =>
+        await _adapter.ExecuteScalarAsync<DateTime>("SELECT SYSDATETIME();", cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
     /// <summary>Check this before <see cref="GetQueryHistoryAsync"/>: history is empty when Query Store is off.</summary>
     public async Task<QueryStoreStatus> GetQueryStoreStatusAsync(CancellationToken cancellationToken = default)
     {
@@ -63,18 +82,18 @@ public sealed class PerformanceQueries
     }
 
     /// <summary>
-    /// Slowest statements by total duration in the current database, with what they waited on.
+    /// Statements that ran in a time range in the current database, with what they waited on.
     /// Requires SQL Server 2017 or later and permission to view database state.
     /// </summary>
     public async Task<IReadOnlyList<QueryHistory>> GetQueryHistoryAsync(
-        int hours = 24, int top = 100, CancellationToken cancellationToken = default)
+        DateTimeOffset from, DateTimeOffset to, int top = 100, CancellationToken cancellationToken = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hours);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(to, from);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(top);
 
         var rows = await _adapter
             .QueryAsync<QueryHistoryRow>(
-                SqlScripts.Load("Performance.QueryHistory"), new { Hours = hours, Top = top }, cancellationToken)
+                SqlScripts.Load("Performance.QueryHistory"), new { From = from, To = to, Top = top }, cancellationToken)
             .ConfigureAwait(false);
 
         // One row per wait category; GroupBy keeps the order the server sorted them in.
@@ -89,7 +108,8 @@ public sealed class PerformanceQueries
                     .ToList();
                 return new QueryHistory(
                     first.QueryId, first.QueryHash, first.Executions,
-                    first.TotalDurationMilliseconds, first.TotalCpuMilliseconds, Mask(first.SqlText)!, waits);
+                    first.TotalDurationMilliseconds, first.TotalCpuMilliseconds, first.TotalLogicalReads,
+                    first.TotalUsedMemoryBytes, first.CoveredFrom, first.CoveredTo, Mask(first.SqlText)!, waits);
             })
             .ToList();
     }
@@ -98,8 +118,12 @@ public sealed class PerformanceQueries
         long QueryId,
         string QueryHash,
         long Executions,
-        long TotalDurationMilliseconds,
-        long TotalCpuMilliseconds,
+        double TotalDurationMilliseconds,
+        double TotalCpuMilliseconds,
+        long TotalLogicalReads,
+        long TotalUsedMemoryBytes,
+        DateTimeOffset CoveredFrom,
+        DateTimeOffset CoveredTo,
         string SqlText,
         string? WaitCategory,
         long? WaitMilliseconds);

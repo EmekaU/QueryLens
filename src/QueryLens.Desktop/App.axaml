@@ -1,8 +1,54 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="QueryLens.Desktop.App"
-             RequestedThemeVariant="Default">
+             x:Class="QueryLens.Desktop.App" Name="QueryLens" RequestedThemeVariant="Light">
+    <Application.Resources>
+        <SolidColorBrush x:Key="PageBrush">#EEF1F4</SolidColorBrush>
+        <SolidColorBrush x:Key="InkBrush">#1D2A36</SolidColorBrush>
+        <SolidColorBrush x:Key="MutedBrush">#52687A</SolidColorBrush>
+        <SolidColorBrush x:Key="LineBrush">#D5DBE1</SolidColorBrush>
+        <SolidColorBrush x:Key="HeaderBrush">#F5F7F9</SolidColorBrush>
+        <SolidColorBrush x:Key="BarBrush">#2F4A63</SolidColorBrush>
+        <SolidColorBrush x:Key="DangerBrush">#B3261E</SolidColorBrush>
+        <!-- Square corners and compact controls give the old-tool feel without the bevels. -->
+        <CornerRadius x:Key="ControlCornerRadius">3</CornerRadius>
+        <CornerRadius x:Key="OverlayCornerRadius">4</CornerRadius>
+        <x:Double x:Key="TabItemMinHeight">30</x:Double>
+        <x:Double x:Key="ListViewItemMinHeight">28</x:Double>
+        <x:Double x:Key="DataGridSortIconMinWidth">0</x:Double>
+    </Application.Resources>
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme DensityStyle="Compact" />
+        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+        <Style Selector="Window">
+            <Setter Property="FontFamily" Value="Tahoma, Verdana, Inter, sans-serif" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="Background" Value="{StaticResource PageBrush}" />
+        </Style>
+        <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{StaticResource MutedBrush}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+        <Style Selector="TextBlock.section"><Setter Property="FontWeight" Value="Bold" /></Style>
+        <Style Selector="TextBlock.metric"><Setter Property="FontSize" Value="18" /><Setter Property="FontWeight" Value="Bold" /></Style>
+        <Style Selector="TextBlock.metric.danger"><Setter Property="Foreground" Value="{StaticResource DangerBrush}" /></Style>
+        <Style Selector="Border.card"><Setter Property="Background" Value="White" /><Setter Property="CornerRadius" Value="3" /><Setter Property="BorderBrush" Value="{StaticResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="10" /></Style>
+        <Style Selector="Border.notice"><Setter Property="Background" Value="#FFF5DF" /><Setter Property="BorderBrush" Value="#E8D29A" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="3" /><Setter Property="Padding" Value="8,5" /></Style>
+        <Style Selector="Border.header"><Setter Property="Background" Value="{StaticResource HeaderBrush}" /><Setter Property="BorderBrush" Value="{StaticResource LineBrush}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="Padding" Value="8,3" /></Style>
+        <Style Selector="Button"><Setter Property="Padding" Value="10,3" /><Setter Property="MinHeight" Value="26" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+        <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource BarBrush}" /><Setter Property="Foreground" Value="White" /><Setter Property="Padding" Value="20,4" /></Style>
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#3D5C79" /><Setter Property="Foreground" Value="White" /></Style>
+        <!-- A row that can be clicked through to more detail. -->
+        <Style Selector="Button.row"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="BorderBrush" Value="#EDF0F3" /><Setter Property="CornerRadius" Value="0" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="8,4" /></Style>
+        <Style Selector="TextBox"><Setter Property="MinHeight" Value="26" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+        <Style Selector="ComboBox"><Setter Property="MinHeight" Value="26" /></Style>
+        <Style Selector="SelectableTextBlock.sql"><Setter Property="FontFamily" Value="Cascadia Code, Menlo, Consolas, monospace" /></Style>
+        <Style Selector="TabItem"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="10,2" /></Style>
+        <Style Selector="DataGrid"><Setter Property="Background" Value="White" /><Setter Property="BorderBrush" Value="{StaticResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="GridLinesVisibility" Value="All" /><Setter Property="HorizontalGridLinesBrush" Value="#EDF0F3" /><Setter Property="VerticalGridLinesBrush" Value="#EDF0F3" /><Setter Property="RowHeight" Value="23" /><Setter Property="ColumnHeaderHeight" Value="24" /><Setter Property="IsReadOnly" Value="True" /><Setter Property="AutoGenerateColumns" Value="False" /><Setter Property="SelectionMode" Value="Single" /><Setter Property="CanUserReorderColumns" Value="False" /></Style>
+        <Style Selector="DataGridColumnHeader"><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Background" Value="{StaticResource HeaderBrush}" /><Setter Property="Padding" Value="6,0" /><Setter Property="MinHeight" Value="24" /></Style>
+        <Style Selector="DataGridCell"><Setter Property="FontSize" Value="12" /><Setter Property="MinHeight" Value="22" /></Style>
+        <Style Selector="DataGridCell TextBlock"><Setter Property="Margin" Value="6,2" /></Style>
+        <!-- The tab strip across the top. -->
+        <Style Selector="ListBox.tabs"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+        <Style Selector="ListBox.tabs ListBoxItem"><Setter Property="Padding" Value="14,4" /><Setter Property="Margin" Value="1,3,0,0" /><Setter Property="Foreground" Value="White" /><Setter Property="CornerRadius" Value="3,3,0,0" /></Style>
+        <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource PageBrush}" /><Setter Property="Foreground" Value="{StaticResource InkBrush}" /></Style>
+        <Style Selector="ListBox.tabs ListBoxItem:pointerover:not(:selected) /template/ ContentPresenter"><Setter Property="Background" Value="#3D5C79" /><Setter Property="Foreground" Value="White" /></Style>
     </Application.Styles>
 </Application>

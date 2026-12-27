@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:QueryLens.Desktop.Views" x:Class="QueryLens.Desktop.Views.RangePicker" Name="Root">
+    <Border Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="3" HorizontalAlignment="Left" Padding="2">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+            <TextBlock Text="From" Classes="muted" VerticalAlignment="Center" Margin="8,0,4,0" />
+            <CalendarDatePicker SelectedDate="{Binding FromDate, ElementName=Root}" SelectedDateFormat="Custom" CustomDateFormatString="ddd d MMM yyyy"
+                                Width="150" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="From date" />
+            <views:TimeBox Time="{Binding FromTime, ElementName=Root}" Width="52" MinWidth="0" BorderThickness="0" PlaceholderText="hh:mm"
+                           TextAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="From time" ToolTip.Tip="24-hour time, for example 14:30" />
+            <TextBlock Text="→" Classes="muted" VerticalAlignment="Center" Margin="10,0" />
+            <TextBlock Text="To" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <CalendarDatePicker SelectedDate="{Binding ToDate, ElementName=Root}" SelectedDateFormat="Custom" CustomDateFormatString="ddd d MMM yyyy"
+                                Width="150" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="To date" />
+            <views:TimeBox Time="{Binding ToTime, ElementName=Root}" Width="52" MinWidth="0" BorderThickness="0" PlaceholderText="hh:mm"
+                           TextAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="To time" ToolTip.Tip="24-hour time, for example 14:30" />
+        </StackPanel>
+    </Border>
+</UserControl>

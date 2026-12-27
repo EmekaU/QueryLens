@@ -22,7 +22,7 @@ public sealed record StatisticsHealth(
     string SchemaName,
     string TableName,
     string StatisticsName,
-    DateTime? LastUpdated,
+    DateTime? LastUpdatedUtc,
     long? Rows,
     long? RowsSampled,
     long? RowsModified);

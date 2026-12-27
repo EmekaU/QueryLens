@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" xmlns:s="using:QueryLens.Desktop.Services"
+             x:Class="QueryLens.Desktop.Views.ConnectionView" x:DataType="vm:MainWindowViewModel">
+    <UserControl.Resources>
+        <!-- A repeating doodle of hard-working databases, faint enough to stay behind the dialog. -->
+        <DrawingBrush x:Key="Doodles" TileMode="Tile" SourceRect="0,0,260,280" DestinationRect="0,0,260,280">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#DDE3E9" Geometry="M0,0 H260 V280 H0 Z" />
+                    <GeometryDrawing Geometry="M24,26 a18,6 0 1,0 36,0 a18,6 0 1,0 -36,0 M24,26 v34 a18,6 0 0,0 36,0 v-34 M24,38 a18,6 0 0,0 36,0 M33,49 l6,3 M51,49 l-6,3 M37,60 q5,-4 10,0 M150,42 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0 M176,53 l13,13 M157,40 q1,-6 8,-7 M226,36 q9,13 0,17 q-9,-4 0,-17 z M100,84 v16 M92,92 h16 M196,132 a18,6 0 1,0 36,0 a18,6 0 1,0 -36,0 M196,132 v34 a18,6 0 0,0 36,0 v-34 M196,144 a18,6 0 0,0 36,0 M207,156 v2 M221,156 v2 M208,163 q6,5 12,0 M46,160 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0 M72,171 l13,13 M53,158 q1,-6 8,-7 M112,196 l8,-8 l8,8 l8,-8 l8,8 M16,118 q9,13 0,17 q-9,-4 0,-17 z M112,116 a18,6 0 1,0 36,0 a18,6 0 1,0 -36,0 M112,116 v34 a18,6 0 0,0 36,0 v-34 M112,128 a18,6 0 0,0 36,0 M121,139 l6,3 M139,139 l-6,3 M125,150 q5,-4 10,0 M236,214 v16 M228,222 h16 M28,222 a18,6 0 1,0 36,0 a18,6 0 1,0 -36,0 M28,222 v34 a18,6 0 0,0 36,0 v-34 M28,234 a18,6 0 0,0 36,0 M39,246 v2 M53,246 v2 M40,253 q6,5 12,0">
+                        <GeometryDrawing.Pen><Pen Brush="#B4C3D1" Thickness="2" LineCap="Round" LineJoin="Round" /></GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+    </UserControl.Resources>
+    <Border Background="{StaticResource Doodles}">
+        <ScrollViewer>
+            <Border Width="640" Margin="24" VerticalAlignment="Center" Background="{StaticResource PageBrush}" BorderBrush="#B9C3CC" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                <Grid RowDefinitions="Auto,Auto,Auto">
+                    <Border Background="{StaticResource BarBrush}" Padding="10,6"><TextBlock Text="QueryLens · Connect to server" Foreground="White" FontWeight="Bold" /></Border>
+                    <Grid Grid.Row="1" ColumnDefinitions="210,*">
+                        <Border Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                            <Grid RowDefinitions="Auto,*,Auto">
+                                <Border Classes="header"><TextBlock Text="Recent" FontWeight="Bold" /></Border>
+                                <ListBox Grid.Row="1" ItemsSource="{Binding SavedConnections}" SelectedItem="{Binding SelectedConnection}" MaxHeight="280" AutomationProperties.Name="Recent connections">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="s:SavedConnection">
+                                            <StackPanel Margin="0,3">
+                                                <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Subtitle}" Classes="muted" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="8">
+                                    <Button Content="New" Command="{Binding NewConnectionCommand}" />
+                                    <Button Content="Forget" Command="{Binding ForgetConnectionCommand}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,12" Spacing="10">
+                            <StackPanel Spacing="6" IsEnabled="{Binding CanEditConnection}">
+                                <Grid ColumnDefinitions="80,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                                    <TextBlock Text="Server" Classes="muted" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="1" Text="{Binding Host}" PlaceholderText="server.example.com" AutomationProperties.Name="SQL Server host" />
+                                    <TextBlock Grid.Row="1" Text="Port" Classes="muted" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Port}" AutomationProperties.Name="SQL Server port" />
+                                    <TextBlock Grid.Row="2" Text="Database" Classes="muted" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Database}" AutomationProperties.Name="Database" />
+                                    <TextBlock Grid.Row="3" Text="Login" Classes="muted" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Username}" AutomationProperties.Name="SQL username" />
+                                    <TextBlock Grid.Row="4" Text="Password" Classes="muted" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="4" Grid.Column="1" Name="PasswordBox" Text="{Binding Password}" PasswordChar="●" AutomationProperties.Name="Password" />
+                                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Remember password" IsChecked="{Binding RememberPassword}" />
+                                    <CheckBox Grid.Row="6" Grid.Column="1" Content="Trust server certificate (local lab only)" IsChecked="{Binding TrustServerCertificate}" />
+                                </Grid>
+                                <TextBlock Text="The connection is always encrypted. A remembered password is stored encrypted on this computer." Classes="muted" />
+                            </StackPanel>
+                            <Border Classes="notice" IsVisible="{Binding HasError}"><TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" /></Border>
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Content="Cancel" Command="{Binding ConnectCancelCommand}" IsVisible="{Binding IsConnecting}" />
+                                <Button Classes="primary" Content="Connect" IsDefault="True" Command="{Binding ConnectCommand}" />
+                            </StackPanel>
+                            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsConnecting}" Height="3" />
+                        </StackPanel>
+                    </Grid>
+                    <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="10,4">
+                        <TextBlock Text="{Binding LastRecordedLabel}" Classes="muted" />
+                    </Border>
+                </Grid>
+            </Border>
+        </ScrollViewer>
+    </Border>
+</UserControl>

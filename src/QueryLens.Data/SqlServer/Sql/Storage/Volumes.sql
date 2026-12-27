@@ -1,5 +1,5 @@
 -- Free space on the drives that hold database files. Offline databases are skipped.
-SELECT DISTINCT
+SELECT /*querylens*/ DISTINCT
     v.volume_mount_point AS MountPoint,
     v.total_bytes AS TotalBytes,
     v.available_bytes AS AvailableBytes

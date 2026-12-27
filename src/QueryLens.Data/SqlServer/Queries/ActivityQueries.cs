@@ -10,17 +10,19 @@ namespace QueryLens.Data.SqlServer.Queries;
 public sealed class ActivityQueries
 {
     private readonly IAdapter _adapter;
-    private readonly bool _maskSqlText;
 
     /// <param name="maskSqlText">Hides values in SQL text. Turn off only where seeing real data is acceptable.</param>
     public ActivityQueries(IAdapter adapter, bool maskSqlText = true)
     {
         ArgumentNullException.ThrowIfNull(adapter);
         _adapter = adapter;
-        _maskSqlText = maskSqlText;
+        MaskSqlText = maskSqlText;
     }
 
-    private string? Mask(string? sql) => _maskSqlText ? SqlTextMasker.Mask(sql) : sql;
+    /// <summary>Applies to queries started after it is set.</summary>
+    public bool MaskSqlText { get; set; }
+
+    private string? Mask(string? sql) => MaskSqlText ? SqlTextMasker.Mask(sql) : sql;
 
     private async Task<IReadOnlyList<T>> QueryMaskedAsync<T>(
         string script, Func<T, T> mask, object? parameters, CancellationToken cancellationToken)
@@ -38,10 +40,13 @@ public sealed class ActivityQueries
             .ConfigureAwait(false);
 
     public Task<IReadOnlyList<ActiveSession>> GetActiveSessionsAsync(
-        bool includeIdle = false, CancellationToken cancellationToken = default) =>
-        QueryMaskedAsync<ActiveSession>(
+        bool includeIdle = false, CancellationToken cancellationToken = default, int top = 500)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(top);
+        return QueryMaskedAsync<ActiveSession>(
             "Activity.ActiveSessions", s => s with { SqlText = Mask(s.SqlText), SentText = Mask(s.SentText) },
-            new { IncludeIdle = includeIdle }, cancellationToken);
+            new { IncludeIdle = includeIdle, Top = top }, cancellationToken);
+    }
 
     public async Task<IReadOnlyList<BlockingNode>> GetBlockingChainsAsync(
         CancellationToken cancellationToken = default)

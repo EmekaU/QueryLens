@@ -1,7 +1,8 @@
 -- From the plan cache, so it covers only statements still cached. Times are stored in microseconds.
--- Returns the @Top by total CPU, total duration and average duration, combined.
+-- Returns the @Top of every ranking the UI offers (total and average CPU, total and average duration,
+-- executions, page reads and used memory), combined.
 -- The same statement in two databases has one query hash, so the database is part of every group.
-WITH stats AS (
+WITH /*querylens*/ stats AS (
     SELECT q.*, a.database_id,
         -- Some statements have no query hash; keep each of those separate.
         CASE WHEN q.query_hash = 0x0000000000000000
@@ -36,7 +37,11 @@ ranked AS (
     SELECT *,
         ROW_NUMBER() OVER (ORDER BY cpu DESC) AS cpu_rank,
         ROW_NUMBER() OVER (ORDER BY duration DESC) AS duration_rank,
-        ROW_NUMBER() OVER (ORDER BY duration / executions DESC) AS average_rank
+        ROW_NUMBER() OVER (ORDER BY duration / NULLIF(executions, 0) DESC) AS average_rank,
+        ROW_NUMBER() OVER (ORDER BY cpu / NULLIF(executions, 0) DESC) AS average_cpu_rank,
+        ROW_NUMBER() OVER (ORDER BY executions DESC) AS executions_rank,
+        ROW_NUMBER() OVER (ORDER BY reads DESC) AS reads_rank,
+        ROW_NUMBER() OVER (ORDER BY used_grant_kb DESC) AS memory_rank
     FROM grouped
     WHERE recency = 1
 )
@@ -44,18 +49,20 @@ SELECT
     DB_NAME(r.database_id) AS DatabaseName,
     CONVERT(varchar(18), r.query_hash, 1) AS QueryHash,
     r.executions AS Executions,
-    r.cpu / 1000 AS TotalCpuMilliseconds,
-    r.duration / 1000 AS TotalDurationMilliseconds,
+    CAST(r.cpu AS float) / 1000 AS TotalCpuMilliseconds,
+    CAST(r.duration AS float) / 1000 AS TotalDurationMilliseconds,
     r.reads AS TotalLogicalReads,
     r.grant_kb * 1024 AS TotalGrantedMemoryBytes,
     r.used_grant_kb * 1024 AS TotalUsedMemoryBytes,
     r.spills AS TotalSpilledPages,
     CAST(r.max_dop AS int) AS MaxDop,
-    r.last_run AS LastExecution,
-    SUBSTRING(t.text, r.statement_start_offset / 2 + 1,
+    -- The plan cache records server time; the app shows local time.
+    DATEADD(MINUTE, DATEDIFF(MINUTE, SYSDATETIME(), SYSUTCDATETIME()), r.last_run) AS LastExecutionUtc,
+    LEFT(SUBSTRING(t.text, r.statement_start_offset / 2 + 1,
         (CASE r.statement_end_offset WHEN -1 THEN DATALENGTH(t.text) ELSE r.statement_end_offset END
-            - r.statement_start_offset) / 2 + 1) AS SqlText
+            - r.statement_start_offset) / 2 + 1), 4000) AS SqlText
 FROM ranked AS r
 OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) AS t
-WHERE r.cpu_rank <= @Top OR r.duration_rank <= @Top OR r.average_rank <= @Top
+WHERE ISNULL(t.text, N'') NOT LIKE N'%/*querylens*/%' AND (r.cpu_rank <= @Top OR r.duration_rank <= @Top OR r.average_rank <= @Top OR r.average_cpu_rank <= @Top
+    OR r.executions_rank <= @Top OR r.reads_rank <= @Top OR r.memory_rank <= @Top)
 ORDER BY r.cpu DESC;

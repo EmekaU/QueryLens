@@ -1,9 +1,9 @@
--- Current database only, most changed first. LastUpdated is in server local time.
-SELECT TOP (@Top)
+-- Current database only, most changed first. LastUpdated is converted to UTC with the server's current offset.
+SELECT /*querylens*/ TOP (@Top)
     sc.name AS SchemaName,
     t.name AS TableName,
     s.name AS StatisticsName,
-    p.last_updated AS LastUpdated,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, SYSDATETIME(), SYSUTCDATETIME()), p.last_updated) AS LastUpdatedUtc,
     p.rows AS Rows,
     p.rows_sampled AS RowsSampled,
     p.modification_counter AS RowsModified

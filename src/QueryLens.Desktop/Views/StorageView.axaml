@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.StorageView" x:DataType="vm:MainWindowViewModel">
+    <TabControl SelectedIndex="{Binding StorageTabIndex}">
+        <TabItem Header="Tables">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,0">
+                <TextBox Text="{Binding SearchText}" PlaceholderText="Filter captured tables by schema or name…" AutomationProperties.Name="Filter tables" />
+                <TextBlock Grid.Row="1" Text="{Binding FilterSummary}" Classes="muted" Margin="0,10,0,12" />
+                <Border Grid.Row="2" Classes="card" Padding="4">
+                    <DataGrid ItemsSource="{Binding Tables}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Table" Binding="{ReflectionBinding Name}" Width="*" />
+                            <DataGridTextColumn Header="Rows (approx.)" Binding="{ReflectionBinding Rows, StringFormat='{}{0:N0}'}" Width="140" />
+                            <DataGridTextColumn Header="Reserved" Binding="{ReflectionBinding Reserved}" Width="120" />
+                            <DataGridTextColumn Header="Base table" Binding="{ReflectionBinding Data}" Width="120" />
+                            <DataGridTextColumn Header="Other indexes" Binding="{ReflectionBinding Indexes}" Width="130" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+                <TextBlock Grid.Row="3" Text="{Binding StorageNotice}" Classes="muted" Margin="0,14,0,0" />
+            </Grid>
+        </TabItem>
+        <TabItem Header="Database files">
+            <StackPanel Spacing="8" Margin="0,6,0,0">
+                <TextBlock Text="Allocated files in the connected database. Unknown used-space values are shown as a dash, not zero." Classes="muted" />
+                <DataGrid ItemsSource="{Binding Files}" MaxHeight="450">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="File" Binding="{ReflectionBinding Name}" Width="*" />
+                        <DataGridTextColumn Header="Type" Binding="{ReflectionBinding Type}" Width="160" />
+                        <DataGridTextColumn Header="Allocated" Binding="{ReflectionBinding Size}" Width="150" />
+                        <DataGridTextColumn Header="Used" Binding="{ReflectionBinding Used}" Width="150" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+        </TabItem>
+        <TabItem Header="Index investigation">
+            <Grid RowDefinitions="Auto,Auto,*,Auto,*,Auto" Margin="0,6,0,0">
+                <Border Classes="notice"><TextBlock Text="Suggestions are evidence, not fixes. Validate the actual plan, existing indexes and write costs. QueryLens never creates or rebuilds indexes." TextWrapping="Wrap" /></Border>
+                <TextBlock Grid.Row="1" Text="{Binding IndexNotice}" Classes="muted" Margin="0,6" />
+                <DataGrid Grid.Row="2" ItemsSource="{Binding IndexCandidates}" MinHeight="90">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="#" Binding="{ReflectionBinding Rank}" Width="45" />
+                        <DataGridTextColumn Header="Table" Binding="{ReflectionBinding Table}" Width="150" />
+                        <DataGridTextColumn Header="Equality columns" Binding="{ReflectionBinding Equality}" Width="*" />
+                        <DataGridTextColumn Header="Range columns" Binding="{ReflectionBinding Range}" Width="*" />
+                        <DataGridTextColumn Header="Include candidates" Binding="{ReflectionBinding Includes}" Width="*" />
+                        <DataGridTextColumn Header="Times wanted" Binding="{ReflectionBinding Uses, StringFormat='{}{0:N0}'}" Width="110" />
+                        <DataGridTextColumn Header="Est. benefit %" Binding="{ReflectionBinding Impact, StringFormat='{}{0:N1}'}" Width="110" />
+                        <DataGridTextColumn Header="Overlap" Binding="{ReflectionBinding Overlap}" Width="140" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,8,0,4">
+                    <TextBlock Text="Statistics" Classes="section" VerticalAlignment="Center" />
+                    <CheckBox Grid.Column="1" Content="Show unchanged" IsChecked="{Binding ShowUnchangedStatistics}" />
+                </Grid>
+                <Panel Grid.Row="4">
+                    <DataGrid ItemsSource="{Binding Statistics}" MinHeight="90">
+                        <DataGrid.Columns>
+                        <DataGridTextColumn Header="Table" Binding="{ReflectionBinding Table}" Width="180" />
+                        <DataGridTextColumn Header="Statistic" Binding="{ReflectionBinding Name}" Width="*" />
+                        <DataGridTextColumn Header="Rows changed" Binding="{ReflectionBinding Modified, StringFormat='{}{0:N0}'}" Width="120" />
+                        <DataGridTextColumn Header="Rows" Binding="{ReflectionBinding Rows, StringFormat='{}{0:N0}'}" Width="110" />
+                        <DataGridTextColumn Header="Sampled" Binding="{ReflectionBinding Sampled, StringFormat='{}{0:P0}'}" Width="90" />
+                        <DataGridTextColumn Header="Last updated" Binding="{ReflectionBinding Updated, StringFormat='{}{0:d MMM HH:mm}'}" Width="150" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="No statistics have changed rows since their last update." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoChangedStatistics}" />
+                </Panel>
+                <TextBlock Grid.Row="5" Text="Changed rows are not an automatic update threshold. No statistics scan, update or index maintenance is performed." Classes="muted" Margin="0,6,0,0" />
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>

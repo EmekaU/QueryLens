@@ -22,19 +22,30 @@ public sealed record QueryStat(
     string? DatabaseName,
     string QueryHash,
     long Executions,
-    long TotalCpuMilliseconds,
-    long TotalDurationMilliseconds,
+    double TotalCpuMilliseconds,
+    double TotalDurationMilliseconds,
     long TotalLogicalReads,
     long TotalGrantedMemoryBytes,
     long TotalUsedMemoryBytes,
     long TotalSpilledPages,
     int MaxDop,
-    DateTime LastExecution,
+    DateTime LastExecutionUtc,
     string? SqlText)
 {
-    public double AverageCpuMilliseconds => (double)TotalCpuMilliseconds / Executions;
-    public double AverageDurationMilliseconds => (double)TotalDurationMilliseconds / Executions;
+    public double AverageCpuMilliseconds => TotalCpuMilliseconds / Executions;
+    public double AverageDurationMilliseconds => TotalDurationMilliseconds / Executions;
 }
+
+/// <summary>A statement's running totals since its plans were cached. Times are server time.</summary>
+public sealed record QueryCounter(
+    string StatementKey,
+    string? DatabaseName,
+    long Executions,
+    long CpuMicroseconds,
+    long DurationMicroseconds,
+    long LogicalReads,
+    DateTime Created,
+    string? SqlText);
 
 public sealed record ServerSetting(string Name, long ConfiguredValue, long RunningValue, string Description);
 
@@ -46,12 +57,16 @@ public sealed record QueryStoreStatus(string State, string WaitCaptureMode);
 
 public sealed record QueryWait(string Category, long Milliseconds);
 
-/// <summary>A statement's recent history. Waits are largest first.</summary>
+/// <summary>A statement's totals over the Query Store intervals from CoveredFrom to CoveredTo. Waits are largest first.</summary>
 public sealed record QueryHistory(
     long QueryId,
     string QueryHash,
     long Executions,
-    long TotalDurationMilliseconds,
-    long TotalCpuMilliseconds,
+    double TotalDurationMilliseconds,
+    double TotalCpuMilliseconds,
+    long TotalLogicalReads,
+    long TotalUsedMemoryBytes,
+    DateTimeOffset CoveredFrom,
+    DateTimeOffset CoveredTo,
     string SqlText,
     IReadOnlyList<QueryWait> Waits);

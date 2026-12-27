@@ -1,5 +1,5 @@
 -- SQL Server reports progress only for some commands, such as backup, restore and index reorganize.
-SELECT
+SELECT /*querylens*/
     CAST(session_id AS int) AS SessionId,
     command AS Command,
     DB_NAME(database_id) AS DatabaseName,

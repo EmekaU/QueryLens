@@ -75,11 +75,43 @@ public class SqlServerTests
         await performance.GetMemoryGrantsAsync();
         await performance.GetWaitStatsAsync();
         await performance.GetTopQueriesAsync();
+        await performance.GetQueryCountersAsync(null);
+        await performance.GetQueryCountersAsync(await performance.GetServerTimeAsync());
         await performance.GetServerSettingsAsync();
         await performance.GetCurrentDatabaseSettingsAsync();
         await performance.GetHardwareAsync();
         await performance.GetQueryStoreStatusAsync();
-        await performance.GetQueryHistoryAsync();
+        await performance.GetQueryHistoryAsync(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now);
+    }
+
+    [SqlServerFact]
+    public async Task Query_history_returns_only_what_ran_in_the_range()
+    {
+        await using var adapter = await ConnectAsync();
+        var database = $"history_{Guid.NewGuid():N}";
+        await adapter.QueryAsync<int>(
+            $"CREATE DATABASE {database}; ALTER DATABASE {database} SET QUERY_STORE = ON (QUERY_CAPTURE_MODE = ALL);");
+        try
+        {
+            await adapter.ChangeDatabaseAsync(database);
+            await adapter.QueryAsync<int>("SELECT COUNT(*) AS history_marker FROM sys.objects;");
+            await adapter.QueryAsync<int>("EXEC sys.sp_query_store_flush_db;");
+            var performance = new PerformanceQueries(adapter);
+            var now = DateTimeOffset.Now;
+
+            var recent = await performance.GetQueryHistoryAsync(now.AddHours(-1), now.AddMinutes(1));
+            var earlier = await performance.GetQueryHistoryAsync(now.AddDays(-3), now.AddDays(-2));
+
+            var found = Assert.Single(recent, q => q.SqlText.Contains("history_marker"));
+            Assert.True(found.TotalLogicalReads > 0);
+            Assert.True(found.CoveredFrom <= now);
+            Assert.Empty(earlier);
+        }
+        finally
+        {
+            await adapter.ChangeDatabaseAsync("master");
+            await adapter.QueryAsync<int>($"ALTER DATABASE {database} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {database};");
+        }
     }
 
     [SqlServerFact]
