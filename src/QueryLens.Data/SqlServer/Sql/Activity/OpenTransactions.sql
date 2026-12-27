@@ -1,6 +1,6 @@
 -- Oldest first, so TOP never drops the longest-running ones.
 -- A transaction can touch several databases, so log bytes are summed.
-SELECT TOP (@Top)
+SELECT /*querylens*/ TOP (@Top)
     a.transaction_id AS TransactionId,
     CAST(s.session_id AS int) AS SessionId,
     s.login_name AS LoginName,

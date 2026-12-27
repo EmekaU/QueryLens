@@ -1,7 +1,7 @@
 -- Idle sessions are listed only when they hold a transaction open, unless @IncludeIdle is 1.
 -- SentText is the last batch or call the client sent; SqlText is what is running, such as a procedure body.
 -- CPU, reads and writes are for the running request, or session totals when idle.
-SELECT
+SELECT /*querylens*/ TOP (@Top)
     CAST(s.session_id AS int) AS SessionId,
     s.login_name AS LoginName,
     s.host_name AS HostName,
@@ -23,12 +23,12 @@ SELECT
     ISNULL(r.reads, s.reads) AS Reads,
     ISNULL(r.writes, s.writes) AS Writes,
     CAST(r.total_elapsed_time AS bigint) AS ElapsedMilliseconds,
-    t.text AS SqlText,
+    LEFT(t.text, 4000) AS SqlText,
     -- A procedure command arrives as name;1, so the suffix is trimmed.
-    CASE WHEN b.event_type = N'RPC Event' AND CHARINDEX(N';', b.event_info) > 0
+    LEFT(CASE WHEN b.event_type = N'RPC Event' AND CHARINDEX(N';', b.event_info) > 0
         THEN LEFT(b.event_info, CHARINDEX(N';', b.event_info) - 1)
         ELSE b.event_info
-    END AS SentText
+    END, 4000) AS SentText
 FROM sys.dm_exec_sessions AS s
 LEFT JOIN sys.dm_exec_requests AS r ON r.session_id = s.session_id
 OUTER APPLY (

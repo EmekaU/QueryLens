@@ -1,6 +1,6 @@
 -- Current database only. index_id 0 or 1 is the table itself; higher values are nonclustered indexes.
 -- DataBytes + IndexBytes + UnusedBytes = ReservedBytes.
-SELECT
+SELECT /*querylens*/ TOP (@Top)
     s.name AS SchemaName,
     t.name AS TableName,
     SUM(CASE WHEN p.index_id IN (0, 1) THEN p.row_count ELSE 0 END) AS Rows,

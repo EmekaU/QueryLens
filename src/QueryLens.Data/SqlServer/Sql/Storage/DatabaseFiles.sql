@@ -1,5 +1,5 @@
 -- Current database only. UsedBytes is null where SQL Server cannot report it.
-SELECT
+SELECT /*querylens*/
     name AS Name,
     type_desc AS Type,
     physical_name AS PhysicalPath,

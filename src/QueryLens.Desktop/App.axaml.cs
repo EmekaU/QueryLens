@@ -1,17 +1,27 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using QueryLens.Desktop.Services;
 
 namespace QueryLens.Desktop;
 
 public partial class App : Application
 {
+    private ServiceProvider? _services;
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+        {
+            _services = new ServiceCollection().AddQueryLens().BuildServiceProvider(
+                new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+            desktop.MainWindow = _services.GetRequiredService<MainWindow>();
+            DockIcon.Set(_services.GetRequiredService<ILogger>());
+            desktop.Exit += (_, _) => _services.Dispose();
+        }
 
         base.OnFrameworkInitializationCompleted();
     }

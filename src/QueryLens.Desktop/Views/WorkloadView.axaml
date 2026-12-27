@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" xmlns:views="using:QueryLens.Desktop.Views" x:Class="QueryLens.Desktop.Views.WorkloadView" x:DataType="vm:MainWindowViewModel">
+    <TabControl SelectedIndex="{Binding WorkloadTabIndex}">
+        <TabItem Header="Cached workload">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,0">
+                <Grid ColumnDefinitions="*,190">
+                    <TextBox Text="{Binding SearchText}" PlaceholderText="Filter captured queries by database, hash or SQL…" AutomationProperties.Name="Filter queries" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Rankings}" SelectedIndex="{Binding RankingIndex}" Margin="12,0,0,0" HorizontalAlignment="Stretch" AutomationProperties.Name="Rank queries by" />
+                </Grid>
+                <TextBlock Grid.Row="1" Text="{Binding FilterSummary}" Classes="muted" Margin="0,10,0,12" />
+                <Border Grid.Row="2" Classes="card" Padding="4">
+                    <DataGrid ItemsSource="{Binding Queries}" SelectedItem="{Binding SelectedQuery}" MinHeight="180">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="110" />
+                            <DataGridTextColumn Header="Statement preview" Binding="{ReflectionBinding Preview}" Width="*" MinWidth="180" />
+                            <DataGridTextColumn Binding="{ReflectionBinding Calls, StringFormat='{}{0:N0}'}" Width="105">
+                                <DataGridTextColumn.Header><TextBlock Text="Executions" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.Executions}" /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding Cpu}" Width="100">
+                                <DataGridTextColumn.Header><TextBlock Text="Total CPU" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.TotalCpu}" /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding AverageCpu}" Width="95">
+                                <DataGridTextColumn.Header><TextBlock Text="Avg CPU" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.AverageCpu}" /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding Average}" Width="120">
+                                <DataGridTextColumn.Header><TextBlock Text="Avg elapsed" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.AverageElapsed}" /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding Reads}" Width="120">
+                                <DataGridTextColumn.Header><TextBlock Text="Page reads" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.PageReads}" /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding MemoryUsed}" Width="135">
+                                <DataGridTextColumn.Header><TextBlock Text="Memory used" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.MemoryUsed}" /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+                <StackPanel Grid.Row="3" Spacing="10" Margin="0,14,0,0">
+                    <TextBlock Text="Counters cover surviving cached plans, not a fixed time window. Sorting and filtering do not issue SQL calls. Select a query for details." Classes="muted" />
+                    <Border Classes="card" IsVisible="{Binding HasSelectedQuery}" Padding="16">
+                        <TabControl MaxHeight="290">
+                            <TabItem Header="Measurements"><views:MeasurementsView DataContext="{Binding SelectedQuery.Details}" Height="230" /></TabItem>
+                            <TabItem Header="SQL text"><views:SqlBox Text="{Binding SelectedQuery.Sql}" MinHeight="170" MaxHeight="190" Margin="0,10,0,0" /></TabItem>
+                        </TabControl>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </TabItem>
+        <TabItem>
+            <TabItem.Header><TextBlock Text="Query Store · time range ⓘ" Background="Transparent" ToolTip.Tip="Shows any time range of the connected database from SQL Server's Query Store.&#10;&#10;It expects:&#10;• Query Store already turned on for this database (not available on master)&#10;• SQL Server 2017 or later&#10;• Permission to view database state&#10;&#10;QueryLens never turns it on." /></TabItem.Header>
+            <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,0">
+                <WrapPanel>
+                    <ComboBox ItemsSource="{Binding HistoryRanges}" SelectedIndex="{Binding HistoryRangeIndex}" Width="160" Margin="0,0,12,8" AutomationProperties.Name="Time range" />
+                    <views:RangePicker FromDate="{Binding HistoryFromDate}" FromTime="{Binding HistoryFromTime}" ToDate="{Binding HistoryToDate}" ToTime="{Binding HistoryToTime}" Margin="0,0,16,8" IsVisible="{Binding IsCustomRange}" />
+                    <ComboBox ItemsSource="{Binding HistoryRankings}" SelectedIndex="{Binding HistoryRankingIndex}" Width="180" Margin="0,0,12,8" AutomationProperties.Name="Rank history by" />
+                    <TextBlock Text="{Binding QueryStoreLabel, StringFormat='Query Store: {0}'}" Height="40" LineHeight="40" Classes="muted" />
+                </WrapPanel>
+                <TextBlock Grid.Row="1" Text="{Binding HistoryNotice}" Classes="muted" Margin="0,12" />
+                <DataGrid Grid.Row="2" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistory}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Query ID" Binding="{ReflectionBinding Id}" Width="105" />
+                        <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" />
+                        <DataGridTextColumn Header="Executions" Binding="{ReflectionBinding Calls, StringFormat='{}{0:N0}'}" Width="115" />
+                        <DataGridTextColumn Header="Total CPU" Binding="{ReflectionBinding Cpu}" Width="110" />
+                        <DataGridTextColumn Header="Total elapsed" Binding="{ReflectionBinding Elapsed}" Width="125" />
+                        <DataGridTextColumn Header="Page reads" Binding="{ReflectionBinding Reads}" Width="120" />
+                        <DataGridTextColumn Header="Memory used" Binding="{ReflectionBinding MemoryUsed}" Width="135" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Border Grid.Row="3" Classes="card" Margin="0,14,0,0" IsVisible="{Binding HasSelectedHistory}">
+                    <TabControl MaxHeight="260">
+                        <TabItem Header="Measurements &amp; waits"><views:MeasurementsView DataContext="{Binding SelectedHistory.Details}" Height="200" /></TabItem>
+                        <TabItem Header="SQL text"><views:SqlBox Text="{Binding SelectedHistory.Sql}" MinHeight="170" MaxHeight="190" /></TabItem>
+                    </TabControl>
+                </Border>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>

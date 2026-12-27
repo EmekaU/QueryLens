@@ -1,5 +1,5 @@
 -- Every server setting, including max degree of parallelism and cost threshold.
-SELECT
+SELECT /*querylens*/
     name AS Name,
     CAST(value AS bigint) AS ConfiguredValue,
     CAST(value_in_use AS bigint) AS RunningValue,

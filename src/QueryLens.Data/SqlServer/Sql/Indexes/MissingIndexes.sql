@@ -1,6 +1,6 @@
 -- Current database only. These are the optimizer's hints since SQL Server started, not instructions.
 -- Score ranks them by estimated benefit: query cost x percent improvement x times it was wanted.
-SELECT TOP (@Top)
+SELECT /*querylens*/ TOP (@Top)
     OBJECT_SCHEMA_NAME(d.object_id, d.database_id) AS SchemaName,
     OBJECT_NAME(d.object_id, d.database_id) AS TableName,
     d.equality_columns AS EqualityColumns,

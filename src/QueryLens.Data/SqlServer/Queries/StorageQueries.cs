@@ -36,7 +36,10 @@ public sealed class StorageQueries
     /// Requires permission to view database state and definitions.
     /// </summary>
     public Task<IReadOnlyList<TableSize>> GetCurrentDatabaseTableSizesAsync(
-        CancellationToken cancellationToken = default) =>
-        _adapter.QueryAsync<TableSize>(
-            SqlScripts.Load("Storage.TableSizes"), cancellationToken: cancellationToken);
+        CancellationToken cancellationToken = default, int top = 500)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(top);
+        return _adapter.QueryAsync<TableSize>(
+            SqlScripts.Load("Storage.TableSizes"), new { Top = top }, cancellationToken);
+    }
 }
