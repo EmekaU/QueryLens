@@ -1,0 +1,168 @@
+using Microsoft.Extensions.Logging;
+using QueryLens.Data.Models;
+using QueryLens.Data.SqlServer;
+using QueryLens.Data.SqlServer.Queries;
+using QueryLens.Logging;
+using Xunit;
+
+namespace QueryLens.Data.Tests;
+
+public class SqlServerTests
+{
+    private static async Task<SqlServerAdapter> ConnectAsync(ILogger? logger = null)
+    {
+        var adapter = new SqlServerAdapter(new DbConnectionInfo
+        {
+            Host = "localhost",
+            Port = int.Parse(Environment.GetEnvironmentVariable("QUERYLENS_TEST_PORT") ?? "1433"),
+            DatabaseName = "master",
+            Username = "sa",
+            Password = Environment.GetEnvironmentVariable("QUERYLENS_TEST_PASSWORD")!,
+            TrustServerCertificate = true
+        }, logger);
+        await adapter.ConnectAsync();
+        return adapter;
+    }
+
+    [SqlServerFact]
+    public async Task Failed_query_is_logged_without_its_text_or_values()
+    {
+        var directory = Directory.CreateTempSubdirectory("querylens-log-").FullName;
+        try
+        {
+            await using var adapter = await ConnectAsync(new QueryLensLogger(directory, SqlErrorDetails.Describe));
+
+            await Assert.ThrowsAnyAsync<Exception>(
+                () => adapter.QueryAsync<int>("SELECT CAST('secretvalue' AS int) AS secretcolumn;"));
+
+            var written = File.ReadAllText(Assert.Single(Directory.GetFiles(directory)));
+            Assert.Contains("Query (unnamed) failed", written);
+            Assert.Contains("Number=245", written);
+            Assert.DoesNotContain("secret", written);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Every_query_runs_and_maps()
+    {
+        await using var adapter = await ConnectAsync();
+        var server = new ServerQueries(adapter);
+        var storage = new StorageQueries(adapter);
+        var activity = new ActivityQueries(adapter);
+        var indexes = new IndexQueries(adapter);
+        var performance = new PerformanceQueries(adapter);
+
+        await server.GetServerInfoAsync();
+        await server.GetUptimeAsync();
+        await server.GetDatabasesAsync();
+        await storage.GetDatabaseSizesAsync();
+        await storage.GetVolumesAsync();
+        await storage.GetCurrentDatabaseFilesAsync();
+        await storage.GetCurrentDatabaseTableSizesAsync();
+        await activity.CanViewServerStateAsync();
+        await activity.GetActiveSessionsAsync(includeIdle: true);
+        await activity.GetBlockingChainsAsync();
+        await activity.GetOpenTransactionsAsync();
+        await activity.GetOperationProgressAsync();
+        await activity.GetTempDbUsageAsync();
+        await indexes.GetMissingIndexesAsync();
+        await indexes.GetUnusedIndexesAsync();
+        await indexes.GetStatisticsHealthAsync();
+        await performance.GetMemoryGrantsAsync();
+        await performance.GetWaitStatsAsync();
+        await performance.GetTopQueriesAsync();
+        await performance.GetServerSettingsAsync();
+        await performance.GetCurrentDatabaseSettingsAsync();
+        await performance.GetHardwareAsync();
+        await performance.GetQueryStoreStatusAsync();
+        await performance.GetQueryHistoryAsync();
+    }
+
+    [SqlServerFact]
+    public async Task Same_statement_in_two_databases_stays_separate()
+    {
+        await using var adapter = await ConnectAsync();
+        var marker = $"marker_{Guid.NewGuid():N}";
+        foreach (var database in new[] { "master", "tempdb" })
+        {
+            await adapter.ChangeDatabaseAsync(database);
+            await adapter.QueryAsync<int>($"SELECT COUNT(*) AS {marker} FROM sys.objects;");
+        }
+
+        var queries = await new PerformanceQueries(adapter).GetTopQueriesAsync(top: 100_000);
+
+        var matches = queries.Where(q => q.SqlText?.Contains(marker) == true).ToList();
+        Assert.Equal(["master", "tempdb"], matches.Select(q => q.DatabaseName).Order());
+    }
+
+    [SqlServerFact]
+    public async Task Procedure_call_is_masked_unless_masking_is_off()
+    {
+        await using var caller = await ConnectAsync();
+        await using var observer = await ConnectAsync();
+        await caller.ChangeDatabaseAsync("tempdb");
+        var procedure = $"dbo.wait_{Guid.NewGuid():N}";
+        await caller.QueryAsync<int>($"CREATE PROCEDURE {procedure} @who varchar(20) AS WAITFOR DELAY '00:00:03';");
+        var callerId = await caller.ExecuteScalarAsync<int>("SELECT CAST(@@SPID AS int);");
+        var running = caller.QueryAsync<int>($"EXEC {procedure} @who = 'secret';");
+
+        try
+        {
+            await Task.Delay(500);
+            var shown = (await new ActivityQueries(observer, maskSqlText: false).GetActiveSessionsAsync())
+                .Single(s => s.SessionId == callerId);
+            var masked = (await new ActivityQueries(observer).GetActiveSessionsAsync())
+                .Single(s => s.SessionId == callerId);
+
+            Assert.Contains("@who = 'secret'", shown.SentText);
+            Assert.Contains("@who = ?", masked.SentText);
+            Assert.DoesNotContain("secret", masked.SentText);
+        }
+        finally
+        {
+            await running;
+            await caller.QueryAsync<int>($"DROP PROCEDURE {procedure};");
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Lock_wait_appears_in_the_live_views()
+    {
+        await using var blocker = await ConnectAsync();
+        await using var waiter = await ConnectAsync();
+        await using var observer = await ConnectAsync();
+        var table = $"tempdb.dbo.lock_{Guid.NewGuid():N}";
+        await observer.QueryAsync<int>($"CREATE TABLE {table} (id int); INSERT {table} VALUES (1);");
+        var blockerId = await blocker.ExecuteScalarAsync<int>(
+            $"BEGIN TRAN; UPDATE {table} SET id = 2; SELECT CAST(@@SPID AS int);");
+        var waiterId = await waiter.ExecuteScalarAsync<int>("SELECT CAST(@@SPID AS int);");
+        var waiting = waiter.QueryAsync<int>($"SELECT id FROM {table} WITH (READCOMMITTEDLOCK);");
+
+        try
+        {
+            var activity = new ActivityQueries(observer);
+            ActiveSession? session = null;
+            for (var attempt = 0; attempt < 50 && session?.Reason != SlowReason.Lock; attempt++)
+            {
+                await Task.Delay(100);
+                session = (await activity.GetActiveSessionsAsync()).FirstOrDefault(s => s.SessionId == waiterId);
+            }
+
+            Assert.Equal(SlowReason.Lock, session?.Reason);
+            var chain = Assert.Single(
+                await activity.GetBlockingChainsAsync(), n => n.Session.SessionId == blockerId);
+            Assert.Equal(waiterId, Assert.Single(chain.Blocked).Session.SessionId);
+            Assert.Contains(await activity.GetOpenTransactionsAsync(), t => t.SessionId == blockerId);
+        }
+        finally
+        {
+            await blocker.QueryAsync<int>("ROLLBACK;");
+            await waiting;
+            await observer.QueryAsync<int>($"DROP TABLE {table};");
+        }
+    }
+}
