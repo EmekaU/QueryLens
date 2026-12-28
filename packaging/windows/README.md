@@ -39,7 +39,9 @@ Both scripts create the installer and its SHA-256 checksum in `artifacts/windows
 No signing certificate is used. Trimming and single-file publishing are disabled to preserve
 reflection-based mapping and native Avalonia/SQLite dependencies.
 
-## Windows acceptance checks (not yet run)
+## Windows acceptance checks
+
+The installer has been tested on Windows and starts. The full checklist below has not been recorded as run.
 
 Cross-compilation on macOS is not a substitute for these checks on Windows:
 

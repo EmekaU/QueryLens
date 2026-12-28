@@ -44,8 +44,8 @@ Build on macOS/Linux with the .NET 10 SDK and NSIS 3 (`makensis`):
 On Windows, install the same tools and run `./packaging/windows/build.ps1 -Version 1.0.0`.
 Output: `artifacts/windows/QueryLens-1.0.0-win-x64-Setup.exe` and a SHA-256 checksum.
 
-The installer is **unsigned** and may trigger SmartScreen. It has been cross-compiled on macOS;
-installation and launch still need verification on Windows. Uninstall preserves local user data.
+The installer is **unsigned** and may trigger SmartScreen. It is cross-compiled on macOS and has
+been tested on Windows, where it starts. Uninstall preserves local user data.
 See `packaging/windows/README.md` for details and the Windows acceptance checklist.
 
 ## Good to know
