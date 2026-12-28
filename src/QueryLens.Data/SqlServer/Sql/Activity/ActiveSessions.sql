@@ -28,7 +28,8 @@ SELECT /*querylens*/ TOP (@Top)
     LEFT(CASE WHEN b.event_type = N'RPC Event' AND CHARINDEX(N';', b.event_info) > 0
         THEN LEFT(b.event_info, CHARINDEX(N';', b.event_info) - 1)
         ELSE b.event_info
-    END, 4000) AS SentText
+    END, 4000) AS SentText,
+    CONVERT(varchar(18), r.query_hash, 1) AS QueryHash
 FROM sys.dm_exec_sessions AS s
 LEFT JOIN sys.dm_exec_requests AS r ON r.session_id = s.session_id
 OUTER APPLY (

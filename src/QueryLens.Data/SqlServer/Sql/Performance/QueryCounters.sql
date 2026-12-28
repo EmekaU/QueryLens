@@ -20,6 +20,7 @@ grouped AS (
         SUM(total_worker_time) OVER (PARTITION BY database_id, group_key) AS cpu,
         SUM(total_elapsed_time) OVER (PARTITION BY database_id, group_key) AS duration,
         SUM(total_logical_reads) OVER (PARTITION BY database_id, group_key) AS reads,
+        SUM(total_rows) OVER (PARTITION BY database_id, group_key) AS returned,
         MIN(creation_time) OVER (PARTITION BY database_id, group_key) AS created,
         MAX(last_execution_time) OVER (PARTITION BY database_id, group_key) AS last_run,
         ROW_NUMBER() OVER (PARTITION BY database_id, group_key ORDER BY last_execution_time DESC) AS recency
@@ -35,7 +36,8 @@ SELECT TOP (5000)
     g.created AS Created,
     LEFT(SUBSTRING(t.text, g.statement_start_offset / 2 + 1,
         (CASE g.statement_end_offset WHEN -1 THEN DATALENGTH(t.text) ELSE g.statement_end_offset END
-            - g.statement_start_offset) / 2 + 1), 4000) AS SqlText
+            - g.statement_start_offset) / 2 + 1), 4000) AS SqlText,
+    g.returned AS TotalRows
 FROM grouped AS g
 OUTER APPLY sys.dm_exec_sql_text(g.sql_handle) AS t
 WHERE g.recency = 1 AND ISNULL(t.text, N'') NOT LIKE N'%/*querylens*/%' AND (@Since IS NULL OR g.last_run >= @Since)

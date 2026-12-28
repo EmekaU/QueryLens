@@ -109,7 +109,8 @@ public sealed class PerformanceQueries
                 return new QueryHistory(
                     first.QueryId, first.QueryHash, first.Executions,
                     first.TotalDurationMilliseconds, first.TotalCpuMilliseconds, first.TotalLogicalReads,
-                    first.TotalUsedMemoryBytes, first.CoveredFrom, first.CoveredTo, Mask(first.SqlText)!, waits);
+                    first.TotalUsedMemoryBytes, first.CoveredFrom, first.CoveredTo, Mask(first.SqlText)!,
+                    first.TotalRows, first.MaxDurationMilliseconds, waits);
             })
             .ToList();
     }
@@ -125,6 +126,8 @@ public sealed class PerformanceQueries
         DateTimeOffset CoveredFrom,
         DateTimeOffset CoveredTo,
         string SqlText,
+        long TotalRows,
+        double MaxDurationMilliseconds,
         string? WaitCategory,
         long? WaitMilliseconds);
 

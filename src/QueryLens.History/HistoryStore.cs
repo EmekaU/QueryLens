@@ -53,9 +53,21 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
             CREATE TABLE IF NOT EXISTS waits (server TEXT, last INTEGER, wait TEXT, tasks INTEGER, ms INTEGER);
             CREATE TABLE IF NOT EXISTS readings (server TEXT PRIMARY KEY, last INTEGER, server_time TEXT);
             CREATE TABLE IF NOT EXISTS baselines (server TEXT PRIMARY KEY, server_time TEXT);
+            CREATE TABLE IF NOT EXISTS deadlock_links (server TEXT, at INTEGER, db TEXT, hash TEXT, PRIMARY KEY (server, at, db, hash));
             CREATE INDEX IF NOT EXISTS queries_time ON queries (server, last);
+            CREATE INDEX IF NOT EXISTS requests_time ON requests (server, last, first);
             """);
+        // Added after the first release. Rows saved before then stay NULL: unknown, not zero.
+        AddColumn(db, "counters", "returned");
+        AddColumn(db, "queries", "returned");
+        AddColumn(db, "requests", "hashes", "TEXT");
         return db;
+    }
+
+    private static void AddColumn(SqliteConnection db, string table, string column, string type = "INTEGER")
+    {
+        if (db.ExecuteScalar<long>($"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{column}'") == 0)
+            db.Execute($"ALTER TABLE {table} ADD COLUMN {column} {type}");
     }
 
     /// <summary>Notes that the server was being watched now, and what was running.</summary>
@@ -76,18 +88,20 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
             {
                 var sql = s.SentText ?? s.SqlText;
                 db.Execute("""
-                    INSERT INTO requests VALUES (@server, @request, @now, @now, @session, @dbName, @app, @login, @elapsed, @blocker, @wait, @sql, @masked)
+                    INSERT INTO requests VALUES (@server, @request, @now, @now, @session, @dbName, @app, @login, @elapsed, @blocker, @wait, @sql, @masked, @hash)
                     ON CONFLICT (server, request) DO UPDATE SET
                         last = @now,
                         elapsed = MAX(IFNULL(elapsed, 0), IFNULL(@elapsed, 0)),
                         blocker = IFNULL(@blocker, blocker),
+                        hashes = CASE WHEN @hash = '' OR instr(', ' || IFNULL(hashes, '') || ', ', ', ' || @hash || ', ') > 0 THEN hashes
+                                      WHEN IFNULL(hashes, '') = '' THEN @hash ELSE hashes || ', ' || @hash END,
                         waits = CASE WHEN @wait = '' OR instr(', ' || waits || ', ', ', ' || @wait || ', ') > 0 THEN waits
                                      WHEN waits = '' THEN @wait ELSE waits || ', ' || @wait END
                     """, new
                 {
                     server, now, request = $"{s.SessionId}/{s.StartTime:O}", session = s.SessionId, dbName = s.DatabaseName,
                     app = s.ProgramName, login = s.LoginName, elapsed = s.ElapsedMilliseconds, blocker = s.BlockingSessionId,
-                    wait = s.WaitType ?? "", sql, masked
+                    wait = s.WaitType ?? "", sql, masked, hash = s.QueryHash ?? ""
                 }, tx);
             }
             tx.Commit();
@@ -133,22 +147,23 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
             foreach (var c in reading.Queries)
             {
                 var old = db.QuerySingleOrDefault<Totals>(
-                    "SELECT executions AS Executions, cpu AS Cpu, duration AS Duration, reads AS Reads FROM counters WHERE server = @server AND statement = @StatementKey",
+                    "SELECT executions AS Executions, cpu AS Cpu, duration AS Duration, reads AS Reads, returned AS Returned FROM counters WHERE server = @server AND statement = @StatementKey",
                     new { server, c.StatementKey }, tx);
                 Totals? delta = null;
                 if (since is not null)
                 {
                     // Plans cached after the last reading are entirely new work, including after a restart.
-                    if (c.Created > since || (old is null && c.Created >= baseline)) delta = new(c.Executions, c.CpuMicroseconds, c.DurationMicroseconds, c.LogicalReads);
+                    if (c.Created > since || (old is null && c.Created >= baseline)) delta = new(c.Executions, c.CpuMicroseconds, c.DurationMicroseconds, c.LogicalReads, c.TotalRows);
                     else if (old is not null && c.Executions >= old.Executions)
                         delta = new(c.Executions - old.Executions, Math.Max(0, c.CpuMicroseconds - old.Cpu),
-                            Math.Max(0, c.DurationMicroseconds - old.Duration), Math.Max(0, c.LogicalReads - old.Reads));
+                            Math.Max(0, c.DurationMicroseconds - old.Duration), Math.Max(0, c.LogicalReads - old.Reads),
+                            old.Returned is { } returned ? Math.Max(0, c.TotalRows - returned) : null);
                 }
                 if (delta is { Executions: > 0 })
-                    db.Execute("INSERT INTO queries VALUES (@server, @start, @now, @gap, @StatementKey, @DatabaseName, @Executions, @Cpu, @Duration, @Reads, @SqlText, @Masked)",
-                        new { server, start = previous!.Value.Last, now, gap, c.StatementKey, c.DatabaseName, delta.Executions, delta.Cpu, delta.Duration, delta.Reads, c.SqlText, reading.Masked }, tx);
-                db.Execute("INSERT OR REPLACE INTO counters VALUES (@server, @StatementKey, @now, @Executions, @CpuMicroseconds, @DurationMicroseconds, @LogicalReads)",
-                    new { server, c.StatementKey, now, c.Executions, c.CpuMicroseconds, c.DurationMicroseconds, c.LogicalReads }, tx);
+                    db.Execute("INSERT INTO queries VALUES (@server, @start, @now, @gap, @StatementKey, @DatabaseName, @Executions, @Cpu, @Duration, @Reads, @SqlText, @Masked, @Returned)",
+                        new { server, start = previous!.Value.Last, now, gap, c.StatementKey, c.DatabaseName, delta.Executions, delta.Cpu, delta.Duration, delta.Reads, c.SqlText, reading.Masked, delta.Returned }, tx);
+                db.Execute("INSERT OR REPLACE INTO counters VALUES (@server, @StatementKey, @now, @Executions, @CpuMicroseconds, @DurationMicroseconds, @LogicalReads, @TotalRows)",
+                    new { server, c.StatementKey, now, c.Executions, c.CpuMicroseconds, c.DurationMicroseconds, c.LogicalReads, c.TotalRows }, tx);
             }
 
             foreach (var w in reading.Waits.Where(w => !w.IsBackground))
@@ -173,7 +188,7 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
         }
     }
 
-    private sealed record Totals(long Executions, long Cpu, long Duration, long Reads);
+    private sealed record Totals(long Executions, long Cpu, long Duration, long Reads, long? Returned);
 
     public DateTimeOffset? LastRecorded(string server)
     {
@@ -187,7 +202,7 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
         }
     }
 
-    public HistoryReport Read(string server, DateTimeOffset from, DateTimeOffset to, bool mask)
+    public HistoryReport Read(string server, DateTimeOffset from, DateTimeOffset to, bool mask, NPlusOneLimits? limits = null)
     {
         lock (_sync)
         {
@@ -215,20 +230,27 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
 
             var requests = db.Query<RequestRow>("""
                     SELECT first AS First, last AS Last, session AS Session, db AS Db, app AS App, login AS Login,
-                        elapsed AS Elapsed, blocker AS Blocker, waits AS Waits, sql AS Sql, masked AS Masked
+                        elapsed AS Elapsed, blocker AS Blocker, waits AS Waits, sql AS Sql, masked AS Masked, IFNULL(hashes, '') AS Hashes
                     FROM requests WHERE server = @server AND last >= @start AND first <= @end ORDER BY last DESC, elapsed DESC LIMIT @limit
                     """, args)
                 .Select(r => new RecordedRequest(Time(r.First), Time(r.Last), (int)r.Session, r.Db, r.App, r.Login,
-                    r.Elapsed, (int?)r.Blocker, r.Waits, Show(r.Sql, r.Masked))).ToList();
+                    r.Elapsed, (int?)r.Blocker, r.Waits, Show(r.Sql, r.Masked), r.Hashes)).ToList();
 
             // SQLite takes the bare columns from the row holding MAX(last).
+            // The busiest reading of each statement. Readings shorter than a minute count as a whole one,
+            // so a few runs just after connecting don't look like a high rate.
+            var peaks = db.Query<(string Statement, double PerMinute)>(
+                    "SELECT statement, MAX(executions * 60000.0 / MAX(last - start, 60000)) FROM queries WHERE server = @server AND gap = 0 AND last > @start AND last <= @end GROUP BY statement", args)
+                .ToDictionary(p => p.Statement, p => p.PerMinute);
+
             var queries = db.Query<QueryRow>("""
-                    SELECT db AS Db, SUM(executions) AS Executions, SUM(cpu) AS Cpu, SUM(duration) AS Duration,
+                    SELECT statement AS Statement, db AS Db, SUM(executions) AS Executions, SUM(cpu) AS Cpu, SUM(duration) AS Duration,
                         SUM(reads) AS Reads, sql AS Sql, masked AS Masked, MAX(last) AS Last
                     FROM queries WHERE server = @server AND gap = 0 AND last > @start AND last <= @end
                     GROUP BY statement ORDER BY Cpu DESC LIMIT @limit
                     """, args)
-                .Select(q => new RecordedQuery(q.Db, q.Executions, q.Cpu, q.Duration, q.Reads, Show(q.Sql, q.Masked))).ToList();
+                .Select(q => new RecordedQuery(q.Db, q.Executions, q.Cpu, q.Duration, q.Reads, Show(q.Sql, q.Masked),
+                    peaks.GetValueOrDefault(q.Statement), q.Statement)).ToList();
 
             var waits = db.Query<(string Wait, long Ms, long Tasks)>(
                     "SELECT wait, SUM(ms), SUM(tasks) FROM waits WHERE server = @server AND last > @start AND last <= @end GROUP BY wait ORDER BY SUM(ms) DESC LIMIT 20", args)
@@ -238,9 +260,113 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                     "SELECT start, last, SUM(executions), SUM(cpu) FROM queries WHERE server = @server AND gap = 1 AND last > @start AND start < @end GROUP BY start, last ORDER BY start", args)
                 .Select(u => new UnrecordedWork(Time(u.Start), Time(u.Last), u.Executions, u.Cpu)).ToList();
 
+            limits ??= new();
+            // Only statements run or returning rows often enough to be either side of a pair.
+            var readings = db.Query<StatementReading>("""
+                    SELECT last AS Reading, statement AS Statement, db AS DatabaseName, executions AS Executions,
+                        returned AS Returned, duration AS Duration
+                    FROM queries WHERE server = @server AND gap = 0 AND last > @start AND last <= @end
+                        AND returned IS NOT NULL AND (executions >= @MinimumRuns OR returned >= @MinimumRuns)
+                    """, new { server, start, end, limits.MinimumRuns }).ToList();
+            string? Text(string statement)
+            {
+                var row = db.QueryFirstOrDefault<(string? Sql, long Masked)>(
+                    "SELECT sql, masked FROM queries WHERE server = @server AND statement = @statement ORDER BY last DESC LIMIT 1",
+                    new { server, statement });
+                return Show(row.Sql, row.Masked);
+            }
+            var patterns = NPlusOneDetector.Find(readings, limits)
+                .Select(p => new NPlusOne(p.DatabaseName, p.Child, p.Parent, Text(p.Child), Text(p.Parent),
+                    p.Readings, p.ChildRuns, p.ParentRuns, p.ParentRows, p.ChildDurationMicroseconds)).ToList();
+
             return new(recorded.Select(r => new Period(Time(r.From), Time(r.To))).ToList(), gaps,
                 requests.Take(RowLimit).ToList(), queries.Take(RowLimit).ToList(), waits, unrecorded,
-                requests.Count > RowLimit || queries.Count > RowLimit);
+                requests.Count > RowLimit || queries.Count > RowLimit) { NPlusOnes = patterns };
+        }
+    }
+
+    /// <summary>
+    /// Thirty two-minute buckets starting at from. Counts are aggregated in SQLite across all
+    /// retained requests, not the capped detail list. A request spanning buckets counts in each.
+    /// Blocked means the request has an observed blocker, not that it was blocked throughout the bucket.
+    /// </summary>
+    public IReadOnlyList<TimelineBucket> ReadTimeline(string server, DateTimeOffset from)
+    {
+        const long bucketMs = 120_000;
+        var start = from.ToUnixTimeMilliseconds();
+        lock (_sync)
+        {
+            var buckets = Enumerable.Range(0, 30)
+                .Select(i => new TimelineBucket(Time(start + i * bucketMs), Time(start + (i + 1) * bucketMs), 0, 0, false))
+                .ToArray();
+            if (!File.Exists(path)) return buckets;
+
+            using var db = Open();
+            var now = Now;
+            var rows = db.Query<(long Index, long Requests, long Blocked, long Recorded)>("""
+                WITH RECURSIVE buckets(i, start, finish) AS (
+                    SELECT 0, @start, @start + @bucketMs
+                    UNION ALL
+                    SELECT i + 1, finish, finish + @bucketMs FROM buckets WHERE i < 29
+                )
+                SELECT b.i, COUNT(r.rowid),
+                    SUM(CASE WHEN r.blocker IS NOT NULL THEN 1 ELSE 0 END),
+                    EXISTS (SELECT 1 FROM spans s WHERE s.server = @server
+                        AND s.start < b.finish AND s.last >= b.start
+                        AND s.last >= @oldest AND s.start <= @now)
+                FROM buckets b
+                LEFT JOIN requests r ON r.server = @server
+                    AND r.first < b.finish AND r.last >= b.start
+                    AND r.last >= @oldest AND r.first <= @now
+                GROUP BY b.i
+                ORDER BY b.i
+                """, new { server, start, bucketMs, now, oldest = now - (long)Retention.TotalMilliseconds });
+            foreach (var row in rows)
+            {
+                var i = (int)row.Index;
+                buckets[i] = buckets[i] with { Requests = row.Requests, Blocked = row.Blocked, IsRecorded = row.Recorded != 0 };
+            }
+            return buckets;
+        }
+    }
+
+    // Only statements run or returning rows often enough to be either side of a pair.
+    private static List<StatementReading> Readings(SqliteConnection db, string server, long start, long end, NPlusOneLimits limits) =>
+        db.Query<StatementReading>("""
+            SELECT last AS Reading, statement AS Statement, db AS DatabaseName, executions AS Executions,
+                returned AS Returned, duration AS Duration
+            FROM queries WHERE server = @server AND gap = 0 AND last > @start AND last <= @end
+                AND returned IS NOT NULL AND (executions >= @MinimumRuns OR returned >= @MinimumRuns)
+            """, new { server, start, end, limits.MinimumRuns }).ToList();
+
+    public void AddDeadlockLinks(string server, IReadOnlyList<DeadlockLink> links)
+    {
+        if (links.Count == 0) return;
+        lock (_sync)
+        {
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            var oldest = Now - (long)Retention.TotalMilliseconds;
+            foreach (var l in links)
+            {
+                var at = new DateTimeOffset(DateTime.SpecifyKind(l.OccurredUtc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+                if (at >= oldest) db.Execute("INSERT OR IGNORE INTO deadlock_links VALUES (@server, @at, @database, @QueryHash)",
+                    new { server, at, database = l.DatabaseName ?? "", l.QueryHash }, tx);
+            }
+            tx.Commit();
+        }
+    }
+
+    public IReadOnlyList<DeadlockLink> ReadDeadlockLinks(string server)
+    {
+        lock (_sync)
+        {
+            if (!File.Exists(path)) return [];
+            using var db = Open();
+            return db.Query<(long At, string Database, string Hash)>(
+                    "SELECT at, db, hash FROM deadlock_links WHERE server = @server AND at >= @oldest",
+                    new { server, oldest = Now - (long)Retention.TotalMilliseconds })
+                .Select(r => new DeadlockLink(Time(r.At).UtcDateTime, r.Database, r.Hash)).ToList();
         }
     }
 
@@ -257,10 +383,12 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
         public string Waits { get; set; } = "";
         public string? Sql { get; set; }
         public long Masked { get; set; }
+        public string Hashes { get; set; } = "";
     }
 
     private sealed class QueryRow
     {
+        public string Statement { get; set; } = "";
         public string? Db { get; set; }
         public long Executions { get; set; }
         public long Cpu { get; set; }
@@ -283,6 +411,7 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                 DELETE FROM requests WHERE last < @oldest;
                 DELETE FROM queries WHERE last < @oldest;
                 DELETE FROM waits WHERE last < @oldest;
+                DELETE FROM deadlock_links WHERE at < @oldest;
                 DELETE FROM readings WHERE last < @oldest;
                 DELETE FROM counters WHERE server NOT IN (SELECT server FROM readings);
                 DELETE FROM baselines WHERE server NOT IN (SELECT server FROM readings);

@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.StorageView" x:DataType="vm:MainWindowViewModel">
-    <TabControl SelectedIndex="{Binding StorageTabIndex}">
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.StorageView" x:DataType="vm:StorageViewModel">
+    <TabControl SelectedIndex="{Binding TabIndex}">
         <TabItem Header="Tables">
             <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,0">
                 <TextBox Text="{Binding SearchText}" PlaceholderText="Filter captured tables by schema or name…" AutomationProperties.Name="Filter tables" />

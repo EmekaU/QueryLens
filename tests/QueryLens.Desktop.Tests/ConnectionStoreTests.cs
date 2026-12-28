@@ -47,16 +47,18 @@ public sealed class ConnectionStoreTests : IDisposable
     [Fact]
     public async Task Connecting_saves_the_connection_and_disconnecting_fills_it_back_in()
     {
-        var vm = new MainWindowViewModel(new FakeFactory(new FakeSession()), NullLogger.Instance, connectionStore: Store())
-        { Host = "localhost", Port = "14333", Database = "example", Username = "user", Password = "not-a-real-secret", RememberPassword = true };
-        await vm.ConnectCommand.ExecuteAsync(null);
-        Assert.Equal("", vm.Password);
+        var vm = new MainWindowViewModel(new FakeFactory(new FakeSession()), NullLogger.Instance, connectionStore: Store());
+        var form = vm.Connection;
+        (form.Host, form.Port, form.Database, form.Username, form.Password, form.RememberPassword) =
+            ("localhost", "14333", "example", "user", "not-a-real-secret", true);
+        await form.ConnectCommand.ExecuteAsync(null);
+        Assert.Equal("", form.Password);
         await vm.DisconnectCommand.ExecuteAsync(null);
-        Assert.Equal("not-a-real-secret", vm.Password);
-        Assert.True(vm.RememberPassword);
-        vm.ForgetConnectionCommand.Execute(null);
-        Assert.Empty(vm.SavedConnections);
-        Assert.Equal("", vm.Password);
+        Assert.Equal("not-a-real-secret", form.Password);
+        Assert.True(form.RememberPassword);
+        form.ForgetConnectionCommand.Execute(null);
+        Assert.Empty(form.SavedConnections);
+        Assert.Equal("", form.Password);
         await vm.ShutdownAsync();
     }
 }

@@ -65,10 +65,14 @@ public sealed class SqlServerDiagnosticsSession(
         return _overview = new(info, canMonitor, hardware, uptime, queryStore, notice.Trim());
     }, token);
 
-    public Task<LiveSnapshot> GetLiveAsync(bool force, CancellationToken token) => SerialAsync(async () =>
+    public Task<LiveSnapshot> GetLiveAsync(bool force, CancellationToken token, TimeSpan? maximumAge = null) => SerialAsync(async () =>
     {
         RequireMonitoring();
-        if (!force && _live is not null && clock.GetUtcNow() - _live.CapturedAt < TimeSpan.FromSeconds(_options.RefreshSeconds)) return _live;
+        if (maximumAge is { } age && age <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(maximumAge));
+        var freshness = TimeSpan.FromSeconds(_options.RefreshSeconds);
+        if (maximumAge is { } limit && limit < freshness) freshness = limit;
+        // Both the screen and recorder enter the same gate and reuse a sufficiently fresh sample.
+        if (!force && _live is not null && clock.GetUtcNow() - _live.CapturedAt < freshness) return _live;
         // Recheck access: an empty DMV after revocation must not be labelled an idle server.
         if (!await activity.CanViewServerStateAsync(token)) throw new UnauthorizedAccessException();
         var timer = Stopwatch.StartNew();
@@ -80,6 +84,12 @@ public sealed class SqlServerDiagnosticsSession(
         return _live = new(at, timer.Elapsed.TotalMilliseconds, sessions.Take(_options.ActivityRows).ToArray(),
             grants.Take(_options.ActivityRows).ToArray(), waits,
             sessions.Count > _options.ActivityRows || grants.Count > _options.ActivityRows, _options.MaskSql, transactions);
+    }, token);
+
+    public Task<DeadlockList> GetDeadlocksAsync(CancellationToken token) => SerialAsync(async () =>
+    {
+        RequireMonitoring();
+        return await activity.GetDeadlocksAsync(token);
     }, token);
 
     public Task<WorkloadSnapshot> GetWorkloadAsync(bool force, CancellationToken token) => SerialAsync(async () =>

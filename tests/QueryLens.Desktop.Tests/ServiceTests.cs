@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using QueryLens.History;
 using QueryLens.Data;
 using QueryLens.Data.Models;
 using QueryLens.Data.SqlServer.Queries;
@@ -74,9 +76,56 @@ public sealed class ServiceTests
         Assert.False(adapter.Counts.ContainsKey(typeof(ActiveSession)));
     }
 
-    private static SqlServerDiagnosticsSession Create(CountingAdapter adapter, TimeProvider clock) =>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Screen_and_recorder_share_one_live_read_in_either_order(bool screenFirst)
+    {
+        var folder = Directory.CreateTempSubdirectory("querylens-shared-sample");
+        try
+        {
+            var adapter = new CountingAdapter();
+            var clock = new TestClock();
+            var settings = new SettingsStore();
+            settings.Update(new AppSettings { RefreshSeconds = 60 });
+            using var session = Create(adapter, clock, settings);
+            var token = TestContext.Current.CancellationToken;
+            await session.InspectAsync(token);
+            var store = new HistoryStore(Path.Combine(folder.FullName, "history.db"), clock);
+            var recorder = new HistoryRecorder(session, store, "test-server", () => true, NullLogger.Instance, clock);
+            Task<LiveSnapshot> screen;
+            Task recording;
+            if (screenFirst)
+            {
+                screen = session.GetLiveAsync(false, token);
+                recording = recorder.TickAsync(token);
+            }
+            else
+            {
+                recording = recorder.TickAsync(token);
+                screen = session.GetLiveAsync(false, token);
+            }
+            await Task.WhenAll(screen, recording);
+            Assert.Equal(1, adapter.Counts[typeof(ActiveSession)]);
+            Assert.Equal(1, adapter.Counts[typeof(MemoryGrant)]);
+            Assert.Equal(1, adapter.Counts[typeof(OpenTransaction)]);
+            Assert.Equal(1, adapter.MaximumConcurrentQueries);
+            Assert.Single(store.Read("test-server", clock.GetUtcNow().AddMinutes(-1), clock.GetUtcNow(), true).Requests);
+            Assert.Same(await screen, await session.GetLiveAsync(false, token));
+
+            // Off-screen recording stays fresh even with a sixty-second screen cache.
+            clock.Advance(10);
+            await recorder.TickAsync(token);
+            Assert.Equal(2, adapter.Counts[typeof(ActiveSession)]);
+            Assert.NotSame(await screen, await session.GetLiveAsync(false, token));
+            Assert.Equal(2, adapter.Counts[typeof(ActiveSession)]);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    private static SqlServerDiagnosticsSession Create(CountingAdapter adapter, TimeProvider clock, SettingsStore? settings = null) =>
         new(new ServerQueries(adapter), new ActivityQueries(adapter), new PerformanceQueries(adapter),
-            new StorageQueries(adapter), new IndexQueries(adapter), clock);
+            new StorageQueries(adapter), new IndexQueries(adapter), clock, settings);
 
     private sealed class TestClock : TimeProvider
     {
@@ -109,6 +158,7 @@ public sealed class ServiceTests
                     var t when t == typeof(WaitStat) => Array.Empty<WaitStat>(),
                     var t when t == typeof(OpenTransaction) => Array.Empty<OpenTransaction>(),
                     var t when t == typeof(QueryStat) => new[] { FakeSession.SampleQuery() },
+                    var t when t == typeof(QueryCounter) => Array.Empty<QueryCounter>(),
                     var t when t == typeof(TableSize) => Array.Empty<TableSize>(),
                     var t when t == typeof(DatabaseFile) => Array.Empty<DatabaseFile>(),
                     _ => throw new NotSupportedException(typeof(T).Name)
@@ -119,7 +169,7 @@ public sealed class ServiceTests
         }
         public Task<T?> ExecuteScalarAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default)
         {
-            object value = typeof(T) == typeof(bool) ? Permission : 100L;
+            object value = typeof(T) == typeof(bool) ? Permission : typeof(T) == typeof(DateTime) ? DateTime.UtcNow : 100L;
             return Task.FromResult((T?)value);
         }
         public Task ConnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

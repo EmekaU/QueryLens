@@ -5,8 +5,8 @@
         x:Class="QueryLens.Desktop.MainWindow" x:DataType="vm:MainWindowViewModel"
         Title="QueryLens" Icon="/Assets/icon.ico" Width="1200" Height="820" MinWidth="960" MinHeight="640">
     <Grid>
-        <views:ConnectionView IsVisible="{Binding ShowConnection}" />
-        <Grid IsVisible="{Binding IsConnected}" RowDefinitions="Auto,Auto,*,Auto">
+        <Panel IsVisible="{Binding ShowConnection}"><views:ConnectionView DataContext="{Binding Connection}" /></Panel>
+        <Grid IsVisible="{Binding Workspace.IsConnected}" RowDefinitions="Auto,Auto,*,Auto">
             <Border Background="{StaticResource BarBrush}" Padding="6,0">
                 <Grid ColumnDefinitions="*,Auto">
                     <ListBox Classes="tabs" ItemsSource="{Binding Pages}" SelectedIndex="{Binding PageIndex}">
@@ -27,24 +27,24 @@
             </Border>
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" Margin="8">
                 <Border Classes="notice" IsVisible="{Binding HasError}" Margin="0,0,0,6">
-                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Workspace.ErrorMessage}" TextWrapping="Wrap" />
                 </Border>
                 <Border Grid.Row="1" Classes="notice" IsVisible="{Binding HasNotice}" Margin="0,0,0,6">
-                    <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Workspace.Notice}" TextWrapping="Wrap" />
                 </Border>
                 <Grid Grid.Row="2">
-                    <views:OverviewView IsVisible="{Binding ShowOverview}" />
-                    <views:ActivityView IsVisible="{Binding ShowActivity}" />
-                    <views:WorkloadView IsVisible="{Binding ShowWorkload}" />
-                    <views:StorageView IsVisible="{Binding ShowStorage}" />
-                    <views:SettingsView IsVisible="{Binding ShowSettings}" />
+                    <Panel IsVisible="{Binding ShowOverview}"><views:OverviewView DataContext="{Binding Overview}" /></Panel>
+                    <Panel IsVisible="{Binding ShowActivity}"><views:ActivityView DataContext="{Binding Activity}" /></Panel>
+                    <Panel IsVisible="{Binding ShowWorkload}"><views:QueriesView DataContext="{Binding Queries}" /></Panel>
+                    <Panel IsVisible="{Binding ShowStorage}"><views:StorageView DataContext="{Binding Storage}" /></Panel>
+                    <Panel IsVisible="{Binding ShowSettings}"><views:SettingsView DataContext="{Binding Settings}" /></Panel>
                 </Grid>
             </Grid>
             <Border Grid.Row="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="10,3">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Text="{Binding MonitoringLabel}" Margin="0,0,16,0" FontWeight="Bold" />
                     <TextBlock Grid.Column="1" Text="{Binding SampleStatus}" Classes="muted" />
-                    <TextBlock Grid.Column="2" Text="Collecting…" IsVisible="{Binding IsBusy}" Margin="0,0,16,0" />
+                    <TextBlock Grid.Column="2" Text="Collecting…" IsVisible="{Binding Workspace.IsBusy}" Margin="0,0,16,0" />
                     <TextBlock Grid.Column="3" Text="{Binding SidebarNote}" Classes="muted" />
                 </Grid>
             </Border>

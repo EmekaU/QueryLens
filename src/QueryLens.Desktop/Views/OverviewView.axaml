@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.OverviewView" x:DataType="vm:MainWindowViewModel">
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.OverviewView" x:DataType="vm:OverviewViewModel">
     <ScrollViewer>
         <StackPanel Spacing="8">
             <Panel>
@@ -31,13 +31,13 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:TimelineBar">
                                 <Button Background="Transparent" BorderThickness="0" Padding="1,0" Height="60" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Bottom"
-                                        ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenTimelineCommand}" CommandParameter="{Binding}">
+                                        ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenTimelineCommand}" CommandParameter="{Binding}">
                                     <Panel Height="56">
-                                        <Border Background="#E4E8EC" IsVisible="{Binding IsGap}" />
-                                        <Border Background="#C3D2E0" Height="2" VerticalAlignment="Bottom" IsVisible="{Binding IsRecorded}" />
+                                        <Border Background="#E8E5F0" IsVisible="{Binding IsGap}" />
+                                        <Border Background="#C9C0DD" Height="2" VerticalAlignment="Bottom" IsVisible="{Binding IsRecorded}" />
                                         <StackPanel VerticalAlignment="Bottom">
                                             <Border Background="#B3261E" Height="{Binding BlockedHeight}" />
-                                            <Border Background="#5B86AD" Height="{Binding ActiveHeight}" />
+                                            <Border Background="#7A4E9E" Height="{Binding ActiveHeight}" />
                                         </StackPanel>
                                     </Panel>
                                 </Button>
@@ -46,7 +46,7 @@
                     </ItemsControl>
                     <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,2,8,4">
                         <TextBlock Text="60 min ago" Classes="muted" />
-                        <TextBlock Grid.Column="1" Text="Requests seen · blue: running · red: blocked · flat line: nothing running · gray: was not profiling" Classes="muted" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="Requests seen · purple: running · red: blocked · flat line: nothing running · gray: was not profiling" Classes="muted" HorizontalAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="Now" Classes="muted" />
                     </Grid>
                 </StackPanel>
@@ -58,7 +58,7 @@
                     <ItemsControl ItemsSource="{Binding Attention}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:AttentionRow">
-                                <Button Classes="row" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenAttentionCommand}" CommandParameter="{Binding}">
+                                <Button Classes="row" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenAttentionCommand}" CommandParameter="{Binding}">
                                     <Grid ColumnDefinitions="140,*,Auto">
                                         <TextBlock Text="{Binding Problem}" FontWeight="Bold" />
                                         <TextBlock Grid.Column="1" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
@@ -78,7 +78,7 @@
                         <ItemsControl ItemsSource="{Binding BusiestQueries}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:RankedLine">
-                                    <Button Classes="row" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenTopQueriesCommand}">
+                                    <Button Classes="row" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenTopQueriesCommand}">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                             <TextBlock Grid.Column="1" Text="{Binding Value}" />
@@ -96,7 +96,7 @@
                         <ItemsControl ItemsSource="{Binding TopWaits}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:RankedLine">
-                                    <Button Classes="row" Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenTopWaitsCommand}">
+                                    <Button Classes="row" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenTopWaitsCommand}">
                                         <Grid ColumnDefinitions="*,Auto" Background="Transparent" ToolTip.Tip="{Binding Help}">
                                             <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                             <TextBlock Grid.Column="1" Text="{Binding Value}" />

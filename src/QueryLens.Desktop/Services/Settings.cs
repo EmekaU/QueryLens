@@ -8,6 +8,10 @@ public sealed record AppSettings
     public static readonly int[] BlockedChoices = [1, 5, 15, 30, 60];
     public static readonly int[] TransactionChoices = [1, 5, 15, 60];
     public static readonly int[] RunningChoices = [10, 30, 60, 300];
+    public static readonly int[] ChattyRateChoices = [60, 300, 600, 1200, 6000];
+    public static readonly int[] ChattySpeedChoices = [1, 5, 10, 50];
+    public static readonly int[] NPlusOneRunChoices = [5, 10, 20, 50, 100];
+    public static readonly int[] NPlusOneReadingChoices = [1, 2, 3, 5];
     public static readonly int[] RefreshChoices = [2, 5, 10, 30, 60];
     public static readonly int[] ActivityRowChoices = [100, 250, 500, 1000];
     public static readonly int[] TopQueryChoices = [10, 20, 50, 100];
@@ -22,6 +26,10 @@ public sealed record AppSettings
     public int TransactionMinutes { get; init; } = 1;
     public int RunningSeconds { get; init; } = 30;
     public int RefreshSeconds { get; init; } = 5;
+    public int ChattyPerMinute { get; init; } = 600;
+    public int ChattyMilliseconds { get; init; } = 10;
+    public int NPlusOneRuns { get; init; } = 10;
+    public int NPlusOneReadings { get; init; } = 2;
     public int ActivityRows { get; init; } = 500;
     public int TopQueries { get; init; } = 20;
     public int Tables { get; init; } = 200;
@@ -38,6 +46,10 @@ public sealed record AppSettings
             BlockedSeconds = Pick(BlockedSeconds, BlockedChoices, d.BlockedSeconds),
             TransactionMinutes = Pick(TransactionMinutes, TransactionChoices, d.TransactionMinutes),
             RunningSeconds = Pick(RunningSeconds, RunningChoices, d.RunningSeconds),
+            ChattyPerMinute = Pick(ChattyPerMinute, ChattyRateChoices, d.ChattyPerMinute),
+            ChattyMilliseconds = Pick(ChattyMilliseconds, ChattySpeedChoices, d.ChattyMilliseconds),
+            NPlusOneRuns = Pick(NPlusOneRuns, NPlusOneRunChoices, d.NPlusOneRuns),
+            NPlusOneReadings = Pick(NPlusOneReadings, NPlusOneReadingChoices, d.NPlusOneReadings),
             RefreshSeconds = Pick(RefreshSeconds, RefreshChoices, d.RefreshSeconds),
             ActivityRows = Pick(ActivityRows, ActivityRowChoices, d.ActivityRows),
             TopQueries = Pick(TopQueries, TopQueryChoices, d.TopQueries),

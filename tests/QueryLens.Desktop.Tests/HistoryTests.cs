@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using QueryLens.Data.Models;
 using QueryLens.Desktop.Services;
+using QueryLens.Desktop.ViewModels;
 using QueryLens.History;
 using Xunit;
 
@@ -113,6 +114,133 @@ public sealed class HistoryTests : IDisposable
         enabled = true;
         await recorder.TickAsync(token);
         Assert.Equal(2, ReadAll(Store()).Requests.Count);
+    }
+
+    [Fact]
+    public async Task Overview_counts_all_requests_across_the_hour_even_when_details_are_capped()
+    {
+        var store = Store();
+        var from = _clock.GetUtcNow().AddHours(-1);
+        _clock.Advance(TimeSpan.FromMinutes(-59));
+        for (var bucket = 0; bucket < 30; bucket++)
+        {
+            var blocked = bucket % 5 + 1;
+            var rows = Enumerable.Range(0, 20 + bucket).Select(i =>
+                FakeSession.SampleSession(id: bucket * 100 + i + 1,
+                    wait: i < blocked ? "LCK_M_S" : null, blocker: i < blocked ? 9999 : null)
+                    with { StartTime = _clock.GetUtcNow().UtcDateTime }).ToArray();
+            store.AddSample("localhost:14333", rows, true);
+            _clock.Advance(TimeSpan.FromSeconds(5));
+            // Seeing the same requests again must not double the count.
+            store.AddSample("localhost:14333", rows, true);
+            _clock.Advance(TimeSpan.FromSeconds(bucket < 29 ? 115 : 55));
+        }
+
+        var details = store.Read("localhost:14333", from, _clock.GetUtcNow(), true);
+        Assert.True(details.IsLimited);
+        Assert.Equal(500, details.Requests.Count);
+        var buckets = store.ReadTimeline("localhost:14333", from);
+        Assert.Equal(1035, buckets.Sum(b => b.Requests));
+        Assert.Equal(30, buckets.Count);
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.Equal(20 + i, buckets[i].Requests);
+            Assert.Equal(i % 5 + 1, buckets[i].Blocked);
+            Assert.True(buckets[i].IsRecorded);
+        }
+
+        // Exercise the actual Overview path, not just the SQLite aggregation.
+        var settings = new SettingsStore();
+        settings.Update(new AppSettings { RecordHistory = false });
+        var vm = new MainWindowViewModel(new FakeFactory(new FakeSession()), NullLogger.Instance, settings, store);
+        (vm.Connection.Host, vm.Connection.Port, vm.Connection.Database, vm.Connection.Username, vm.Connection.Password) =
+            ("localhost", "14333", "example", "user", "test-only");
+        try
+        {
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
+            await vm.Overview.OverviewLoad;
+            Assert.Equal(30, vm.Overview.Timeline.Count);
+            for (var i = 0; i < 30; i++)
+            {
+                var bar = vm.Overview.Timeline[i];
+                var blocked = i % 5 + 1;
+                Assert.True(bar.IsRecorded);
+                Assert.Contains($": {20 + i} requests seen, {blocked} blocked", bar.Tip);
+                Assert.Equal((20 + i - blocked) * 56d / 49, bar.ActiveHeight, 8);
+                Assert.Equal(blocked * 56d / 49, bar.BlockedHeight, 8);
+            }
+        }
+        finally { await vm.ShutdownAsync(); }
+    }
+
+    [Fact]
+    public void Timeline_preserves_bucket_boundaries_and_server_isolation()
+    {
+        var store = Store();
+        var from = _clock.GetUtcNow();
+        var request = FakeSession.SampleSession();
+        store.AddSample("s", [request], true);
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        store.AddSample("s", [request, FakeSession.SampleSession(52)], true);
+        store.AddSample("other-server", [FakeSession.SampleSession(53)], true);
+
+        var buckets = store.ReadTimeline("s", from);
+        Assert.Equal(1, buckets[0].Requests); // The request first seen at 02:00 belongs to the next bucket.
+        Assert.Equal(2, buckets[1].Requests); // A request last seen at 02:00 overlaps that bucket too.
+        Assert.All(buckets.Skip(2), b => { Assert.Equal(0, b.Requests); Assert.False(b.IsRecorded); });
+    }
+
+    [Fact]
+    public void Timeline_without_a_file_returns_thirty_empty_buckets_without_creating_storage()
+    {
+        var buckets = Store().ReadTimeline("s", _clock.GetUtcNow().AddHours(-1));
+        Assert.Equal(30, buckets.Count);
+        Assert.All(buckets, b =>
+        {
+            Assert.Equal(TimeSpan.FromMinutes(2), b.To - b.From);
+            Assert.Equal(0, b.Requests);
+            Assert.Equal(0, b.Blocked);
+            Assert.False(b.IsRecorded);
+        });
+        Assert.False(File.Exists(FilePath));
+    }
+
+    [Theory]
+    // runs in one minute, microseconds each, expected
+    [InlineData(900, 2_000, true)]
+    [InlineData(900, 50_000, false)]
+    [InlineData(100, 2_000, false)]
+    public async Task Fast_queries_run_very_often_are_marked_chatty(int runs, int microsecondsEach, bool chatty)
+    {
+        var store = Store();
+        var at = new DateTime(2026, 1, 1, 12, 0, 0);
+        CounterReading Reading(long executions, int minute) => new(at.AddMinutes(minute),
+            [new("1:a", "example", executions, 0, executions * microsecondsEach, executions, at.AddHours(-1), "SELECT ?")], [], true);
+        // The screen reads up to the real time, so the readings are placed just before it.
+        _clock.Advance(TimeSpan.FromMinutes(-2));
+        store.AddSample("localhost:14333", [], true);
+        store.AddReading("localhost:14333", Reading(10, 0));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        store.AddReading("localhost:14333", Reading(10 + runs, 1));
+
+        var query = Assert.Single(store.Read("localhost:14333", _clock.GetUtcNow().AddHours(-1), _clock.GetUtcNow(), true).Queries);
+        Assert.Equal(runs, query.PeakPerMinute, 1);
+
+        var settings = new SettingsStore();
+        settings.Update(new AppSettings { RecordHistory = false });
+        var vm = new MainWindowViewModel(new FakeFactory(new FakeSession()), NullLogger.Instance, settings, store);
+        (vm.Connection.Host, vm.Connection.Port, vm.Connection.Database, vm.Connection.Username, vm.Connection.Password) =
+            ("localhost", "14333", "example", "user", "test-only");
+        try
+        {
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
+            vm.Queries.RangeIndex = 2;
+            vm.PageIndex = 2;
+            await vm.Queries.Load;
+            var row = Assert.Single(vm.Queries.Rows);
+            Assert.Equal(chatty, row.IsChatty);
+        }
+        finally { await vm.ShutdownAsync(); }
     }
 
     private sealed class Clock : TimeProvider
