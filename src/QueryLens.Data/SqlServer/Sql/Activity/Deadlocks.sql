@@ -5,4 +5,6 @@ SELECT /*querylens*/ TOP (@Top)
     event_data AS Report
 FROM sys.fn_xe_file_target_read_file(N'system_health*.xel', NULL, NULL, NULL)
 WHERE object_name = N'xml_deadlock_report'
+  AND (@From IS NULL OR timestamp_utc >= @From)
+  AND (@To IS NULL OR timestamp_utc <= @To)
 ORDER BY timestamp_utc DESC;

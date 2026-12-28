@@ -65,6 +65,8 @@ public class SqlServerTests
         await storage.GetCurrentDatabaseTableSizesAsync();
         await activity.CanViewServerStateAsync();
         await activity.GetActiveSessionsAsync(includeIdle: true);
+        await activity.GetDeadlocksAsync();
+        await activity.GetDeadlocksAsync(fromUtc: DateTime.UtcNow.AddDays(-2), toUtc: DateTime.UtcNow);
         await activity.GetBlockingChainsAsync();
         await activity.GetOpenTransactionsAsync();
         await activity.GetOperationProgressAsync();

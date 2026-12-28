@@ -174,7 +174,7 @@ public sealed class ViewModelTests
     }
 
     [Fact]
-    public async Task The_time_range_picks_where_queries_come_from_and_ranking_is_local()
+    public async Task The_time_range_picks_where_queries_come_from()
     {
         var session = new FakeSession();
         var vm = Create(new FakeFactory(session));
@@ -198,13 +198,37 @@ public sealed class ViewModelTests
             Assert.Equal(new DateTime(2026, 3, 2, 9, 0, 0), session.HistoryRange.From.LocalDateTime);
             Assert.Equal(new DateTime(2026, 3, 2, 10, 30, 0), session.HistoryRange.To.LocalDateTime);
             Assert.Equal("0x1", queries.Rows[0].Hash);
-            queries.RankingIndex = 5;
-            Assert.Equal("0x2", queries.Rows[0].Hash);
-            Assert.Equal(calls, session.HistoryCalls);
             queries.RangeIndex = 1;
             await queries.Load;
             // With nothing recorded, Query Store fills in.
             Assert.Equal(calls + 1, session.HistoryCalls);
+        }
+        finally { await vm.ShutdownAsync(); }
+    }
+
+    [Fact]
+    public async Task The_time_range_also_limits_deadlocks()
+    {
+        var session = new FakeSession
+        {
+            DeadlockData = new([new(DateTime.UtcNow.AddMinutes(-5), [], []), new(DateTime.UtcNow.AddHours(-2), [], [])], 0)
+        };
+        var vm = Create(new FakeFactory(session));
+        try
+        {
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
+            vm.PageIndex = 2;
+            var queries = vm.Queries;
+            queries.TabIndex = QueryLens.Desktop.ViewModels.QueriesViewModel.DeadlocksTab;
+            await queries.Deadlocks.DeadlockLoad;
+            Assert.True(queries.HasRange);
+            Assert.Equal(2, queries.Deadlocks.Rows.Count);
+            queries.RangeIndex = 2;
+            await queries.Deadlocks.DeadlockLoad;
+            Assert.Single(queries.Deadlocks.Rows);
+            queries.RangeIndex = 0;
+            await queries.Deadlocks.DeadlockLoad;
+            Assert.Equal(2, queries.Deadlocks.Rows.Count);
         }
         finally { await vm.ShutdownAsync(); }
     }

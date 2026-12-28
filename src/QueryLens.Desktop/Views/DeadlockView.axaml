@@ -4,7 +4,7 @@
         <TextBlock Text="{Binding Notice}" Classes="muted" Margin="0,0,0,8" />
         <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" MinHeight="140">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="When" Binding="{ReflectionBinding Time}" Width="130" />
+                <DataGridTextColumn Header="When" Binding="{ReflectionBinding Time}" SortMemberPath="When" Width="130" />
                 <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="120" />
                 <DataGridTextColumn Header="Sessions" Binding="{ReflectionBinding Sessions}" Width="150" />
                 <DataGridTextColumn Header="Fought over" Binding="{ReflectionBinding Objects}" Width="260" />

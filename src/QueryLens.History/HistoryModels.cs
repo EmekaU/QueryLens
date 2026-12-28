@@ -13,6 +13,9 @@ public sealed record RecordedRequest(DateTimeOffset FirstSeen, DateTimeOffset La
     string? DatabaseName, string? Application, string? LoginName, long? LongestElapsedMilliseconds,
     int? BlockedBy, string Waits, string? SqlText, string QueryHashes = "");
 
+/// <summary>The requests that ran one query, newest first.</summary>
+public sealed record RequestEvidence(IReadOnlyList<RecordedRequest> Requests, bool IsLimited);
+
 /// <summary>A query that was in a deadlock, kept because the plan it came from can leave the server's cache.</summary>
 public sealed record DeadlockLink(DateTime OccurredUtc, string? DatabaseName, string QueryHash);
 
@@ -32,6 +35,8 @@ public sealed record HistoryReport(IReadOnlyList<Period> Recorded, IReadOnlyList
     IReadOnlyList<RecordedWait> Waits, IReadOnlyList<UnrecordedWork> Unrecorded, bool IsLimited)
 {
     public IReadOnlyList<NPlusOne> NPlusOnes { get; init; } = [];
+    /// <summary>The range held too much to search all of it for patterns, so only the newest part was.</summary>
+    public bool PatternsLimited { get; init; }
     /// <summary>Intervals between successful counter readings, not merely live sampling coverage.</summary>
     public IReadOnlyList<Period> CounterCoverage { get; init; } = [];
 }

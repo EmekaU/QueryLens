@@ -10,9 +10,9 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Table" Binding="{ReflectionBinding Name}" Width="*" />
                             <DataGridTextColumn Header="Rows (approx.)" Binding="{ReflectionBinding Rows, StringFormat='{}{0:N0}'}" Width="140" />
-                            <DataGridTextColumn Header="Reserved" Binding="{ReflectionBinding Reserved}" Width="120" />
-                            <DataGridTextColumn Header="Base table" Binding="{ReflectionBinding Data}" Width="120" />
-                            <DataGridTextColumn Header="Other indexes" Binding="{ReflectionBinding Indexes}" Width="130" />
+                            <DataGridTextColumn Header="Reserved" Binding="{ReflectionBinding Reserved}" SortMemberPath="ReservedValue" Width="120" />
+                            <DataGridTextColumn Header="Base table" Binding="{ReflectionBinding Data}" SortMemberPath="DataValue" Width="120" />
+                            <DataGridTextColumn Header="Other indexes" Binding="{ReflectionBinding Indexes}" SortMemberPath="IndexesValue" Width="130" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Border>
@@ -26,15 +26,15 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="File" Binding="{ReflectionBinding Name}" Width="*" />
                         <DataGridTextColumn Header="Type" Binding="{ReflectionBinding Type}" Width="160" />
-                        <DataGridTextColumn Header="Allocated" Binding="{ReflectionBinding Size}" Width="150" />
-                        <DataGridTextColumn Header="Used" Binding="{ReflectionBinding Used}" Width="150" />
+                        <DataGridTextColumn Header="Allocated" Binding="{ReflectionBinding Size}" SortMemberPath="SizeValue" Width="150" />
+                        <DataGridTextColumn Header="Used" Binding="{ReflectionBinding Used}" SortMemberPath="UsedValue" Width="150" />
                     </DataGrid.Columns>
                 </DataGrid>
             </StackPanel>
         </TabItem>
         <TabItem Header="Index investigation">
             <Grid RowDefinitions="Auto,Auto,*,Auto,*,Auto" Margin="0,6,0,0">
-                <Border Classes="notice"><TextBlock Text="Suggestions are evidence, not fixes. Validate the actual plan, existing indexes and write costs. QueryLens never creates or rebuilds indexes." TextWrapping="Wrap" /></Border>
+                <Border Classes="notice"><TextBlock Text="Suggested indexes. Validate the actual plan, existing indexes and write costs. QueryLens never creates or rebuilds indexes." TextWrapping="Wrap" /></Border>
                 <TextBlock Grid.Row="1" Text="{Binding IndexNotice}" Classes="muted" Margin="0,6" />
                 <DataGrid Grid.Row="2" ItemsSource="{Binding IndexCandidates}" MinHeight="90">
                     <DataGrid.Columns>

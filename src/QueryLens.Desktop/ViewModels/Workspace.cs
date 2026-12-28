@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using QueryLens.Desktop.Services;
@@ -15,6 +16,8 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
     private DiagnosticsConnection? _connection;
     private CancellationTokenSource? _lifetime;
     private int _pending;
+    // Reads that failed and haven't succeeded since, oldest first. Another read working says nothing about them.
+    private readonly List<(string Operation, string Message)> _failures = [];
 
     [ObservableProperty] private bool _isConnected;
     [ObservableProperty] private bool _isDisconnecting;
@@ -62,6 +65,7 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
         Server = server;
         _lifetime = new CancellationTokenSource();
         Notice = overview.Notice;
+        _failures.Clear();
         IsStale = false;
         AutoRefresh = overview.CanMonitor;
         IsConnected = true;
@@ -82,6 +86,7 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
     public void Reset()
     {
         Overview = null; Live = null;
+        _failures.Clear();
         Revision++;
         IsConnected = false; IsStale = false;
         Notice = ErrorMessage = "";
@@ -92,10 +97,15 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
     {
         Revision++;
         Live = null;
+        _failures.Clear();
+        ShowFailures();
     }
 
-    public async Task RunAsync(Func<IDiagnosticsSession, CancellationToken, Task> operation)
+    /// <summary>Failures are remembered by the method that asked, until that same method succeeds.</summary>
+    public async Task RunAsync(Func<IDiagnosticsSession, CancellationToken, Task> operation,
+        [CallerMemberName] string caller = "", [CallerFilePath] string file = "")
     {
+        var name = $"{file}:{caller}";
         if (!CanRun || _connection is null || _lifetime is null) return;
         var session = _connection.Session;
         var token = _lifetime.Token;
@@ -108,11 +118,15 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
             held = true;
             await operation(session, token);
             token.ThrowIfCancellationRequested();
-            ErrorMessage = "";
-            IsStale = false;
+            if (_failures.RemoveAll(f => f.Operation == name) > 0) ShowFailures();
         }
         catch (Exception) when (token.IsCancellationRequested) { }
-        catch (Exception e) { ReportError(e); }
+        catch (Exception e)
+        {
+            ReportError(e);
+            _failures.RemoveAll(f => f.Operation == name);
+            _failures.Add((name, ErrorMessage));
+        }
         finally
         {
             if (held) _gate.Release();
@@ -134,6 +148,12 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
             Live = snapshot;
             LiveArrived?.Invoke(snapshot);
         });
+    }
+
+    private void ShowFailures()
+    {
+        ErrorMessage = _failures.Count > 0 ? _failures[^1].Message : "";
+        IsStale = _failures.Count > 0;
     }
 
     public void ReportError(Exception exception)

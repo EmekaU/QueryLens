@@ -25,6 +25,17 @@ public sealed record ComparisonRow(QueryComparison Source)
     public string TimeSince => Source.Since?.MillisecondsPerRun is { } v ? Display.Duration(v) : "—";
     public string TimeChange => Change(Source.Before?.MillisecondsPerRun, Source.Since?.MillisecondsPerRun);
 
+    // Columns show formatted text, so they sort by these instead.
+    public long? RunsBeforeValue => Source.Before?.Runs;
+    public long? RunsSinceValue => Source.Since?.Runs;
+    public double? ReadsBeforeValue => Source.Before?.ReadsPerRun;
+    public double? ReadsSinceValue => Source.Since?.ReadsPerRun;
+    public double? ReadsChangeValue => Ratio(Source.Before?.ReadsPerRun, Source.Since?.ReadsPerRun);
+    public double? TimeBeforeValue => Source.Before?.MillisecondsPerRun;
+    public double? TimeSinceValue => Source.Since?.MillisecondsPerRun;
+    public double? TimeChangeValue => Ratio(Source.Before?.MillisecondsPerRun, Source.Since?.MillisecondsPerRun);
+    private static double? Ratio(double? before, double? since) => before is > 0 ? since / before : null;
+
     /// <summary>Negative is an improvement: less time or fewer reads for each run.</summary>
     private static string Change(double? before, double? since)
     {

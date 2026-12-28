@@ -27,6 +27,7 @@ public sealed class BatchEvidenceTests
             await vm.Queries.Load;
             await vm.Queries.Deadlocks.DeadlockLoad;
             vm.Queries.Selected = Assert.Single(vm.Queries.Rows);
+            await vm.Queries.DetailLoad;
             Assert.Equal(88, Assert.Single(vm.Queries.Sightings).Source.BlockedBy);
             Assert.Contains("Batch-level evidence only", vm.Queries.SightingSummary);
             Assert.Contains("another statement", vm.Queries.SightingSummary);
