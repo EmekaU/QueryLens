@@ -44,7 +44,7 @@ capacity estimate or proof of saturation. No SQL text, credentials or connection
 
 ## Recorded baseline
 
-`benchmarks/results/QL-3-load-baseline.json` contains all 25 measurements from SQL Server
+These figures summarise 25 measurements from SQL Server
 16.0.4335.5 in the local Docker/Colima lab, .NET 10.0.9. The storm completed 862 queries in 20.2 seconds
 (42.6/s), with no worker or collector failures.
 
@@ -55,8 +55,8 @@ capacity estimate or proof of saturation. No SQL text, credentials or connection
 | Incremental counters | 8 | 233.0 | 44.4 | 775.3 |
 | Plan cache | 8 | 183.6 | 44.6 | 1099 |
 
-Physical reads were zero in this run. Per-sample results, row counts and p95 wall durations are in the
-JSON. Eight observations are too few for robust tail-latency claims. Results are environment-specific.
+Physical reads were zero in this run. A report also holds per-sample results, row counts and p95 wall
+durations; reports stay on your computer and are ignored by Git. Eight observations are too few for robust tail-latency claims. Results are environment-specific.
 
 ## QL-4: shared live sample
 
