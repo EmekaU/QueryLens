@@ -30,7 +30,9 @@ public sealed record QueryStat(
     long TotalSpilledPages,
     int MaxDop,
     DateTime LastExecutionUtc,
-    string? SqlText)
+    string? SqlText,
+    long TotalRows,
+    double MaxDurationMilliseconds)
 {
     public double AverageCpuMilliseconds => TotalCpuMilliseconds / Executions;
     public double AverageDurationMilliseconds => TotalDurationMilliseconds / Executions;
@@ -45,7 +47,8 @@ public sealed record QueryCounter(
     long DurationMicroseconds,
     long LogicalReads,
     DateTime Created,
-    string? SqlText);
+    string? SqlText,
+    long TotalRows = 0);
 
 public sealed record ServerSetting(string Name, long ConfiguredValue, long RunningValue, string Description);
 
@@ -69,4 +72,6 @@ public sealed record QueryHistory(
     DateTimeOffset CoveredFrom,
     DateTimeOffset CoveredTo,
     string SqlText,
+    long TotalRows,
+    double MaxDurationMilliseconds,
     IReadOnlyList<QueryWait> Waits);

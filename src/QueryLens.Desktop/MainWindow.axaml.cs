@@ -15,8 +15,8 @@ public partial class MainWindow : Window
     public MainWindow(MainWindowViewModel viewModel, ILogger logger) : this()
     {
         DataContext = viewModel;
-        viewModel.LoadConnections();
-        viewModel.UpdateLastRecorded();
+        viewModel.Connection.LoadConnections();
+        viewModel.Connection.UpdateLastRecorded();
         // Native window lifecycle belongs in the view. All cancellation/disposal work stays in the VM/service.
         Closing += async (_, e) =>
         {

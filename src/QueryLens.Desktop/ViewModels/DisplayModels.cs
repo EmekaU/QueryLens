@@ -31,6 +31,9 @@ public static class Display
         >= 1024 => $"{bytes / 1024d:N0} KiB",
         _ => $"{bytes:N0} B"
     };
+    /// <summary>Keeps a decimal on small averages, where rounding would hide the difference.</summary>
+    public static string Count(double value) => value.ToString(value < 100 && value != Math.Floor(value) ? "N1" : "N0");
+    public static string Ratio(long total, long per) => per > 0 ? Count((double)total / per) : "—";
     public static string Preview(string? sql) => string.IsNullOrWhiteSpace(sql) ? "SQL text unavailable"
         : string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Truncate(160);
     private static string Truncate(this string text, int length) => text.Length > length ? text[..length] + "…" : text;
@@ -100,14 +103,18 @@ public sealed record QueryRow(QueryStat Source)
     public string MemoryUsed => Display.Bytes(Source.TotalUsedMemoryBytes);
     public string Reads => Source.TotalLogicalReads.ToString("N0");
     public string Sql => Source.SqlText ?? "SQL text unavailable";
-    private string PerCall(long total) => Source.Executions > 0 ? ((double)total / Source.Executions).ToString("N0") : "—";
+    private string PerCall(long total) => Source.Executions > 0 ? Display.Count((double)total / Source.Executions) : "—";
     public Measurements Details => new($"{Database} · Query hash {Identity}",
     [
         new("Per execution", [new("Average elapsed", Average),
             new("Average CPU", AverageCpu),
-            new("Average page reads", PerCall(Source.TotalLogicalReads))]),
+            new("Average page reads", PerCall(Source.TotalLogicalReads)),
+            new("Rows per run", PerCall(Source.TotalRows)),
+            new("Reads per row", Display.Ratio(Source.TotalLogicalReads, Source.TotalRows)),
+            new("Worst elapsed", Display.Duration(Source.MaxDurationMilliseconds))]),
         new("Totals", [new("Executions", Calls.ToString("N0")), new("Total CPU", Cpu),
-            new("Total elapsed", Display.Duration(Source.TotalDurationMilliseconds)), new("Page reads", Reads)]),
+            new("Total elapsed", Display.Duration(Source.TotalDurationMilliseconds)), new("Page reads", Reads),
+            new("Rows returned", Source.TotalRows.ToString("N0"))]),
         new("Memory & parallelism", [new("Granted (total)", Display.Bytes(Source.TotalGrantedMemoryBytes)),
             new("Used (total)", Display.Bytes(Source.TotalUsedMemoryBytes)),
             new("Spilled pages", Source.TotalSpilledPages.ToString("N0")), new("Highest DOP", Source.MaxDop.ToString())]),
@@ -173,15 +180,18 @@ public sealed record HistoryRow(QueryHistory Source)
     public Measurements Details => new($"Query Store ID {Id} · Query hash {Source.QueryHash}",
     [
         new("Totals", [new("Executions", Calls.ToString("N0")), new("Total CPU", Cpu), new("Total elapsed", Elapsed),
-            new("Page reads", Reads), new("Used (total)", MemoryUsed)]),
+            new("Page reads", Reads), new("Rows returned", Source.TotalRows.ToString("N0")), new("Used (total)", MemoryUsed)]),
         new("Per execution", [new("Average CPU", Display.Duration(Calls > 0 ? (double)Source.TotalCpuMilliseconds / Calls : 0)),
-            new("Average elapsed", Display.Duration(Calls > 0 ? (double)Source.TotalDurationMilliseconds / Calls : 0))]),
+            new("Average elapsed", Display.Duration(Calls > 0 ? (double)Source.TotalDurationMilliseconds / Calls : 0)),
+            new("Rows per run", Calls > 0 ? Display.Count((double)Source.TotalRows / Calls) : "—"),
+            new("Reads per row", Display.Ratio(Source.TotalLogicalReads, Source.TotalRows)),
+            new("Worst elapsed", Display.Duration(Source.MaxDurationMilliseconds))]),
         new("Waits (summed task time)", Source.Waits.Count == 0 ? [new("Recorded", "None")]
             : Source.Waits.Select(w => new Metric(w.Category, Display.Duration(w.Milliseconds))).ToArray())
     ], "Covers the Query Store time slots overlapping your range. Wait categories can overlap.", Source.QueryHash);
     public string Sql => Source.SqlText;
 }
-public sealed record RequestRow(RecordedRequest Source)
+public sealed record RequestRow(RecordedRequest Source, string Flag = "")
 {
     public string Seen => $"{Source.FirstSeen.ToLocalTime():MM-dd HH:mm:ss} – {Source.LastSeen.ToLocalTime():HH:mm:ss}";
     public int Session => Source.SessionId;
@@ -195,6 +205,7 @@ public sealed record RequestRow(RecordedRequest Source)
 }
 public sealed record RecordedQueryRow(RecordedQuery Source)
 {
+    public string Peak => Display.Count(Math.Round(Source.PeakPerMinute));
     public string Database => Source.DatabaseName ?? "Unknown database";
     public long Calls => Source.Executions;
     public string Cpu => Display.Duration(Source.CpuMicroseconds / 1000d);
@@ -202,6 +213,27 @@ public sealed record RecordedQueryRow(RecordedQuery Source)
     public string Reads => Source.LogicalReads.ToString("N0");
     public string Preview => Display.Preview(Source.SqlText);
     public string Sql => Source.SqlText ?? "SQL text unavailable";
+    private double PerRun(long total) => Calls > 0 ? (double)total / Calls : 0;
+    public Measurements Details(string hash) => new(hash.Length > 0 ? $"{Database} · Query hash {hash}" : Database,
+    [
+        new("Per execution", [new("Average elapsed", Display.Duration(PerRun(Source.DurationMicroseconds) / 1000)),
+            new("Average CPU", Display.Duration(PerRun(Source.CpuMicroseconds) / 1000)),
+            new("Average page reads", Display.Count(PerRun(Source.LogicalReads)))]),
+        new("Totals", [new("Executions", Calls.ToString("N0")), new("Total CPU", Cpu), new("Total elapsed", Elapsed), new("Page reads", Reads)]),
+        new("Rate", [new("Peak runs per minute", Peak)])
+    ], "Counted while QueryLens was profiling, from one reading to the next.", hash.Length > 0 ? hash : null);
+}
+public sealed record NPlusOneRow(NPlusOne Source)
+{
+    public string Database => Source.DatabaseName ?? "Unknown database";
+    public string Child => Display.Preview(Source.ChildSql);
+    public string Parent => Display.Preview(Source.ParentSql);
+    public string Runs => Source.ChildRuns.ToString("N0");
+    public string PerParent => Source.ParentRuns > 0 ? Display.Count((double)Source.ChildRuns / Source.ParentRuns) : "—";
+    public string Time => Display.Duration(Source.ChildDurationMicroseconds / 1000d);
+    public int Readings => Source.Readings;
+    public string Sql => $"-- Likely cause: this returned {Source.ParentRows:N0} rows in {Source.ParentRuns:N0} run(s)\n{Source.ParentSql ?? "-- SQL text unavailable"}\n\n"
+        + $"-- Then this ran {Source.ChildRuns:N0} times\n{Source.ChildSql ?? "-- SQL text unavailable"}";
 }
 public sealed record WaitRow(string Name, long Milliseconds, long Tasks)
 {

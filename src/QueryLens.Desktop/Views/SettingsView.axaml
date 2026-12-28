@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.SettingsView" x:DataType="vm:MainWindowViewModel">
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.SettingsView" x:DataType="vm:SettingsViewModel">
     <ScrollViewer>
         <StackPanel Spacing="8" MaxWidth="760" HorizontalAlignment="Left">
             <Border Classes="card">
@@ -40,6 +40,32 @@
                     <Grid ColumnDefinitions="*,140">
                         <StackPanel Margin="0,0,16,0"><TextBlock Text="Query running longer than" /><TextBlock Text="Seconds." Classes="muted" /></StackPanel>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding RunningChoices}" SelectedItem="{Binding RunningSeconds}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Query running longer than" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Chatty queries" Classes="section" />
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Runs per minute, at least" /><TextBlock Text="At its busiest in the time range." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding ChattyRateChoices}" SelectedItem="{Binding ChattyPerMinute}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Runs per minute, at least" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Average time under" /><TextBlock Text="Milliseconds for each run." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding ChattySpeedChoices}" SelectedItem="{Binding ChattyMilliseconds}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Average time under" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Likely N+1 queries" Classes="section" />
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Repeats in one reading, at least" /><TextBlock Text="Runs of the repeated query within a minute." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding NPlusOneRunChoices}" SelectedItem="{Binding NPlusOneRuns}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Repeats in one reading, at least" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Readings that must agree" /><TextBlock Text="Higher means fewer false alarms." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding NPlusOneReadingChoices}" SelectedItem="{Binding NPlusOneReadings}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Readings that must agree" />
                     </Grid>
                 </StackPanel>
             </Border>

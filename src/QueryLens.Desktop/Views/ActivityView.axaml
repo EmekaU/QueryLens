@@ -1,45 +1,43 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:QueryLens.Desktop.ViewModels" xmlns:views="using:QueryLens.Desktop.Views" x:Class="QueryLens.Desktop.Views.ActivityView" x:DataType="vm:MainWindowViewModel">
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" xmlns:views="using:QueryLens.Desktop.Views" x:Class="QueryLens.Desktop.Views.ActivityView" x:DataType="vm:ActivityViewModel">
     <Grid RowDefinitions="Auto,Auto,*">
         <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
             <TextBox Text="{Binding SearchText}" PlaceholderText="Filter by session, database, application, wait or SQL…" AutomationProperties.Name="Filter activity" Margin="0,0,0,6" />
             <WrapPanel Grid.Column="1" Margin="12,0,0,0">
-                <ComboBox ItemsSource="{Binding RecordedRanges}" SelectedIndex="{Binding RecordedRangeIndex}" Width="170" Margin="0,0,12,6" AutomationProperties.Name="Time range" />
                 <CheckBox Content="Blocked only" IsChecked="{Binding BlockedOnly}" Margin="0,0,12,6" />
-                <CheckBox Content="Waits / open transactions" IsChecked="{Binding AttentionOnly}" IsVisible="{Binding IsLiveActivity}" Margin="0,0,0,6" />
+                <CheckBox Content="Waits / open transactions" IsChecked="{Binding AttentionOnly}" Margin="0,0,0,6" />
             </WrapPanel>
         </Grid>
-        <views:RangePicker FromDate="{Binding RecordedFromDate}" FromTime="{Binding RecordedFromTime}" ToDate="{Binding RecordedToDate}" ToTime="{Binding RecordedToTime}" Grid.Row="1" Margin="0,0,0,6" IsVisible="{Binding IsCustomRecordedRange}" />
-        <Grid Grid.Row="2" RowDefinitions="Auto,3*,Auto,2*" IsVisible="{Binding IsLiveActivity}">
+        <Border Grid.Row="1" Classes="notice" IsVisible="{Binding HasLimit}" Margin="0,0,0,6"><TextBlock Text="{Binding LimitNotice}" TextWrapping="Wrap" /></Border>
+        <Grid Grid.Row="2" RowDefinitions="Auto,3*,Auto,2*">
             <TextBlock Text="{Binding FilterSummary}" Classes="muted" Margin="0,0,0,4" />
             <DataGrid Grid.Row="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" MinHeight="140">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="SPID" Binding="{ReflectionBinding Id}" Width="60" />
-                    <DataGridTextColumn Header="State" Binding="{ReflectionBinding State}" Width="130" />
-                    <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" MinWidth="200" />
-                    <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="120" />
-                    <DataGridTextColumn Header="Application" Binding="{ReflectionBinding Application}" Width="140" />
-                    <DataGridTextColumn Header="CPU" Binding="{ReflectionBinding Cpu}" Width="80" />
-                    <DataGridTextColumn Header="Reads" Binding="{ReflectionBinding Reads}" Width="75" />
-                    <DataGridTextColumn Header="Elapsed" Binding="{ReflectionBinding Elapsed}" Width="80" />
-                    <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" Width="90" />
-                    <DataGridTextColumn Header="Wait" Binding="{ReflectionBinding Wait}" Width="120" />
-                </DataGrid.Columns>
-            </DataGrid>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="SPID" Binding="{ReflectionBinding Id}" Width="60" />
+                            <DataGridTextColumn Header="State" Binding="{ReflectionBinding State}" Width="130" />
+                            <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" MinWidth="200" />
+                            <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="120" />
+                            <DataGridTextColumn Header="Application" Binding="{ReflectionBinding Application}" Width="140" />
+                            <DataGridTextColumn Header="CPU" Binding="{ReflectionBinding Cpu}" Width="80" />
+                            <DataGridTextColumn Header="Reads" Binding="{ReflectionBinding Reads}" Width="75" />
+                            <DataGridTextColumn Header="Elapsed" Binding="{ReflectionBinding Elapsed}" Width="80" />
+                            <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" Width="90" />
+                            <DataGridTextColumn Header="Wait" Binding="{ReflectionBinding Wait}" Width="120" />
+                        </DataGrid.Columns>
+                    </DataGrid>
             <TextBlock Grid.Row="1" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="20,24,20,0" IsVisible="{Binding NoSessions}">
-                <Run Text="{Binding ActivityEmptyText}" /><LineBreak /><Run Text="To see what ran earlier, change Live now to Last hour." />
+                <Run Text="{Binding EmptyText}" /><LineBreak /><Run Text="To see what ran earlier, open Queries." />
             </TextBlock>
             <GridSplitter Grid.Row="2" Height="6" ResizeDirection="Rows" Background="Transparent" />
-            <Border Grid.Row="3" Classes="card" Padding="0">
-                <Panel>
-                    <TextBlock Text="Select a row to see its SQL and measurements." Classes="muted" Margin="10" IsVisible="{Binding !HasSelectedSession}" />
-                    <TabControl IsVisible="{Binding HasSelectedSession}">
-                        <TabItem Header="SQL text"><views:SqlBox Text="{Binding SelectedSession.Sql}" /></TabItem>
-                        <TabItem Header="Request details"><views:MeasurementsView DataContext="{Binding SelectedSession.Details}" Margin="10,0" /></TabItem>
-                    </TabControl>
-                </Panel>
-            </Border>
+                    <Border Grid.Row="3" Classes="card" Padding="0">
+                        <Panel>
+                            <TextBlock Text="Select a row to see its SQL and measurements." Classes="muted" Margin="10" IsVisible="{Binding !HasSelectedSession}" />
+                            <TabControl IsVisible="{Binding HasSelectedSession}">
+                                <TabItem Header="SQL text"><views:SqlBox Text="{Binding SelectedSession.Sql}" /></TabItem>
+                                <TabItem Header="Request details"><views:MeasurementsView DataContext="{Binding SelectedSession.Details}" Margin="10,0" /></TabItem>
+                            </TabControl>
+                        </Panel>
+                    </Border>
         </Grid>
-        <views:RecordedView Grid.Row="2" IsVisible="{Binding IsPastActivity}" />
     </Grid>
 </UserControl>

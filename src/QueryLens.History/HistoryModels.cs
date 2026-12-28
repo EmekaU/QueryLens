@@ -11,16 +11,25 @@ public sealed record Period(DateTimeOffset From, DateTimeOffset To);
 /// <summary>One request, seen in one or more samples.</summary>
 public sealed record RecordedRequest(DateTimeOffset FirstSeen, DateTimeOffset LastSeen, int SessionId,
     string? DatabaseName, string? Application, string? LoginName, long? LongestElapsedMilliseconds,
-    int? BlockedBy, string Waits, string? SqlText);
+    int? BlockedBy, string Waits, string? SqlText, string QueryHashes = "");
+
+/// <summary>A query that was in a deadlock, kept because the plan it came from can leave the server's cache.</summary>
+public sealed record DeadlockLink(DateTime OccurredUtc, string? DatabaseName, string QueryHash);
 
 public sealed record RecordedQuery(string? DatabaseName, long Executions, long CpuMicroseconds,
-    long DurationMicroseconds, long LogicalReads, string? SqlText);
+    long DurationMicroseconds, long LogicalReads, string? SqlText, double PeakPerMinute, string Statement = "");
 
 public sealed record RecordedWait(string WaitType, long Milliseconds, long Tasks);
+
+/// <summary>Counts across all stored requests overlapping a two-minute bucket, independent of detail-row limits.</summary>
+public sealed record TimelineBucket(DateTimeOffset From, DateTimeOffset To, long Requests, long Blocked, bool IsRecorded);
 
 /// <summary>Work the server did while nothing was recording: how much is known, not when inside the gap.</summary>
 public sealed record UnrecordedWork(DateTimeOffset From, DateTimeOffset To, long Executions, long CpuMicroseconds);
 
 public sealed record HistoryReport(IReadOnlyList<Period> Recorded, IReadOnlyList<Period> Gaps,
     IReadOnlyList<RecordedRequest> Requests, IReadOnlyList<RecordedQuery> Queries,
-    IReadOnlyList<RecordedWait> Waits, IReadOnlyList<UnrecordedWork> Unrecorded, bool IsLimited);
+    IReadOnlyList<RecordedWait> Waits, IReadOnlyList<UnrecordedWork> Unrecorded, bool IsLimited)
+{
+    public IReadOnlyList<NPlusOne> NPlusOnes { get; init; } = [];
+}

@@ -18,7 +18,9 @@ public sealed record IndexSnapshot(DateTimeOffset CapturedAt, IReadOnlyList<Miss
 public interface IDiagnosticsSession
 {
     Task<ConnectionOverview> InspectAsync(CancellationToken token);
-    Task<LiveSnapshot> GetLiveAsync(bool force, CancellationToken token);
+    /// <param name="maximumAge">Optional stricter freshness limit for a consumer sharing the live cache.</param>
+    Task<LiveSnapshot> GetLiveAsync(bool force, CancellationToken token, TimeSpan? maximumAge = null);
+    Task<DeadlockList> GetDeadlocksAsync(CancellationToken token);
     Task<WorkloadSnapshot> GetWorkloadAsync(bool force, CancellationToken token);
     Task<StorageSnapshot> GetStorageAsync(bool force, CancellationToken token);
     /// <param name="since">Server time of the previous reading; null reads every cached statement.</param>

@@ -75,4 +75,44 @@ public sealed class ActivityQueries
     public Task<IReadOnlyList<TempDbUsage>> GetTempDbUsageAsync(CancellationToken cancellationToken = default) =>
         _adapter.QueryAsync<TempDbUsage>(
             SqlScripts.Load("Activity.TempDbUsage"), cancellationToken: cancellationToken);
+
+    /// <summary>The latest deadlocks SQL Server recorded by itself. Requires permission to view server state.</summary>
+    public async Task<DeadlockList> GetDeadlocksAsync(CancellationToken cancellationToken = default, int top = 50)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(top);
+        var rows = await _adapter
+            .QueryAsync<DeadlockRow>(SqlScripts.Load("Activity.Deadlocks"), new { Top = top }, cancellationToken)
+            .ConfigureAwait(false);
+        var mask = MaskSqlText;
+        var items = rows
+            .Select(r => DeadlockReport.Parse(r.OccurredUtc, r.Report, sql => mask ? SqlTextMasker.Mask(sql) : sql))
+            .OfType<Deadlock>()
+            .ToList();
+        return new(await AddQueryHashesAsync(items, cancellationToken).ConfigureAwait(false), rows.Count - items.Count);
+    }
+
+    private async Task<IReadOnlyList<Deadlock>> AddQueryHashesAsync(List<Deadlock> items, CancellationToken cancellationToken)
+    {
+        // SQL Server allows about 2,000 parameters in one command.
+        var handles = items.SelectMany(d => d.Processes).SelectMany(p => p.Frames).Select(f => f.SqlHandle)
+            .Distinct().Take(1000).Select(Convert).ToArray();
+        if (handles.Length == 0) return items;
+        var found = await _adapter
+            .QueryAsync<StatementHash>(SqlScripts.Load("Activity.StatementHashes"), new { Handles = handles }, cancellationToken)
+            .ConfigureAwait(false);
+        var hashes = found.ToLookup(h => (h.SqlHandle.ToLowerInvariant(), h.StartOffset), h => h.QueryHash);
+        return items.Select(d => d with
+        {
+            Processes = d.Processes.Select(p => p with
+            {
+                QueryHashes = p.Frames.SelectMany(f => hashes[(f.SqlHandle, f.StartOffset)]).Distinct().ToArray()
+            }).ToArray()
+        }).ToList();
+
+        static byte[] Convert(string hex) => System.Convert.FromHexString(hex.AsSpan(2));
+    }
+
+    private sealed record StatementHash(string SqlHandle, int StartOffset, string QueryHash);
+
+    private sealed record DeadlockRow(DateTime OccurredUtc, string Report);
 }

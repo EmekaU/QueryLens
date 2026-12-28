@@ -24,7 +24,8 @@ public sealed record ActiveSession(
     long Writes,
     long? ElapsedMilliseconds,
     string? SqlText,
-    string? SentText)
+    string? SentText,
+    string? QueryHash = null)
 {
     public SlowReason Reason => SlowReasons.For(Status, WaitType, BlockingSessionId);
 }

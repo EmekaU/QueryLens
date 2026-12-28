@@ -20,6 +20,7 @@ internal sealed class FakeSession : IDiagnosticsSession
 {
     public int LiveCalls, WorkloadCalls, StorageCalls, HistoryCalls, IndexCalls;
     public bool Permission = true;
+    public IReadOnlyList<QueryCounter> Counters = [];
     public (DateTimeOffset From, DateTimeOffset To) HistoryRange;
     public bool FailLive;
     public TaskCompletionSource? Hold;
@@ -30,8 +31,8 @@ internal sealed class FakeSession : IDiagnosticsSession
         new(id, "login", "host", application, "example", wait is null ? "running" : "suspended", "SELECT", wait,
             wait is null ? null : 30, null, blocker, 2, 1024, 1024, DateTime.UtcNow, 0, 40, 12, 0, 60,
             "SELECT ? AS value", "EXEC example @id = ?");
-    public static QueryStat SampleQuery() => new("example", "0x1234", 100, 2000, 5000, 400, 1024, 512, 0, 2, DateTime.UtcNow, "SELECT ?");
-    public async Task<LiveSnapshot> GetLiveAsync(bool force, CancellationToken token)
+    public static QueryStat SampleQuery() => new("example", "0x1234", 100, 2000, 5000, 400, 1024, 512, 0, 2, DateTime.UtcNow, "SELECT ?", 250, 180);
+    public async Task<LiveSnapshot> GetLiveAsync(bool force, CancellationToken token, TimeSpan? maximumAge = null)
     {
         LiveCalls++;
         if (Hold is not null) await Hold.Task.WaitAsync(token);
@@ -40,6 +41,8 @@ internal sealed class FakeSession : IDiagnosticsSession
             [SampleSession(), SampleSession(52, "OtherApp", "LCK_M_S", 51)], [],
             [new WaitStat("PAGEIOLATCH_SH", LiveCalls * 2, LiveCalls * 10, 10, 0, false)], false);
     }
+    public DeadlockList DeadlockData = new([], 0);
+    public Task<DeadlockList> GetDeadlocksAsync(CancellationToken token) => Task.FromResult(DeadlockData);
     public Task<WorkloadSnapshot> GetWorkloadAsync(bool force, CancellationToken token)
     {
         WorkloadCalls++;
@@ -51,7 +54,7 @@ internal sealed class FakeSession : IDiagnosticsSession
         return Task.FromResult(new StorageSnapshot(DateTimeOffset.UtcNow, [new("dbo", "Orders", 1000, 8192, 4096, 2048, 2048)], [], false));
     }
     public Task<CounterReading> GetCountersAsync(DateTime? since, CancellationToken token) =>
-        Task.FromResult(new CounterReading(DateTime.Now, [], [], true));
+        Task.FromResult(new CounterReading(new DateTime(2026, 1, 1, 12, 0, 0), Counters, [], true));
     public Task<IndexSnapshot> GetIndexesAsync(CancellationToken token)
     {
         IndexCalls++;
@@ -63,8 +66,8 @@ internal sealed class FakeSession : IDiagnosticsSession
         HistoryRange = (from, to);
         return Task.FromResult<IReadOnlyList<QueryHistory>>(
         [
-            new(1, "0x1", 10, 900, 100, 50, 8192, from, to, "SELECT ?", []),
-            new(2, "0x2", 5, 100, 80, 700, 0, from, to, "SELECT ?, ?", [new("Lock", 20)])
+            new(1, "0x1", 10, 900, 100, 50, 8192, from, to, "SELECT ?", 20, 300, []),
+            new(2, "0x2", 5, 100, 80, 700, 0, from, to, "SELECT ?, ?", 0, 40, [new("Lock", 20)])
         ]);
     }
 }

@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddSingleton(_ => new SettingsStore(SettingsStore.DefaultPath));
         services.AddSingleton(_ => new HistoryStore(HistoryStore.DefaultPath));
         services.AddSingleton(_ => new ConnectionStore(ConnectionStore.DefaultFolder));
+        services.AddSingleton(_ => new BaselineStore(BaselineStore.DefaultPath));
         services.AddScoped<ConnectionContext>();
         services.AddScoped<IAdapter>(sp => new SqlServerAdapter(
             sp.GetRequiredService<ConnectionContext>().Info ?? throw new InvalidOperationException("Connection was not configured."),

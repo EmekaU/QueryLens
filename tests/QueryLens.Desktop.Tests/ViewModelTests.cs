@@ -6,19 +6,24 @@ namespace QueryLens.Desktop.Tests;
 
 public sealed class ViewModelTests
 {
-    private static MainWindowViewModel Create(FakeFactory factory) => new(factory, NullLogger.Instance)
-    { Host = "localhost", Port = "14333", Database = "example", Username = "user", Password = "not-a-real-secret" };
+    private static MainWindowViewModel Create(FakeFactory factory)
+    {
+        var vm = new MainWindowViewModel(factory, NullLogger.Instance);
+        (vm.Connection.Host, vm.Connection.Port, vm.Connection.Database, vm.Connection.Username, vm.Connection.Password) =
+            ("localhost", "14333", "example", "user", "not-a-real-secret");
+        return vm;
+    }
 
     [Fact]
     public async Task Invalid_input_never_opens_a_connection()
     {
         var factory = new FakeFactory(new FakeSession());
         var vm = Create(factory);
-        vm.Port = "999999";
-        await vm.ConnectCommand.ExecuteAsync(null);
+        vm.Connection.Port = "999999";
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
         Assert.Equal(0, factory.OpenCalls);
         Assert.True(vm.HasError);
-        Assert.False(vm.IsConnected);
+        Assert.False(vm.Workspace.IsConnected);
     }
 
     [Fact]
@@ -29,16 +34,16 @@ public sealed class ViewModelTests
         var vm = Create(factory);
         try
         {
-            await vm.ConnectCommand.ExecuteAsync(null);
-            Assert.True(vm.IsConnected);
-            Assert.Equal("", vm.Password);
-            Assert.Equal(2, vm.Sessions.Count);
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
+            Assert.True(vm.Workspace.IsConnected);
+            Assert.Equal("", vm.Connection.Password);
+            Assert.Equal(2, vm.Activity.Sessions.Count);
             var calls = session.LiveCalls;
-            vm.SearchText = "otherapp";
-            Assert.Equal(52, Assert.Single(vm.Sessions).Id);
-            vm.SearchText = "";
-            vm.AttentionOnly = true;
-            Assert.Equal(52, Assert.Single(vm.Sessions).Id);
+            vm.Activity.SearchText = "otherapp";
+            Assert.Equal(52, Assert.Single(vm.Activity.Sessions).Id);
+            vm.Activity.SearchText = "";
+            vm.Activity.AttentionOnly = true;
+            Assert.Equal(52, Assert.Single(vm.Activity.Sessions).Id);
             Assert.Equal(calls, session.LiveCalls);
             Assert.Equal(0, session.WorkloadCalls);
             Assert.Equal(0, session.StorageCalls);
@@ -54,14 +59,14 @@ public sealed class ViewModelTests
         var vm = Create(new FakeFactory(session));
         try
         {
-            await vm.ConnectCommand.ExecuteAsync(null);
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
             session.FailLive = true;
             await vm.RefreshCommand.ExecuteAsync(null);
-            Assert.True(vm.IsStale);
-            Assert.False(vm.AutoRefresh);
+            Assert.True(vm.Workspace.IsStale);
+            Assert.False(vm.Workspace.AutoRefresh);
             Assert.True(vm.HasError);
-            Assert.Equal(2, vm.Sessions.Count);
-            Assert.DoesNotContain("test collection failure", vm.ErrorMessage);
+            Assert.Equal(2, vm.Activity.Sessions.Count);
+            Assert.DoesNotContain("test collection failure", vm.Workspace.ErrorMessage);
         }
         finally { await vm.ShutdownAsync(); }
     }
@@ -73,9 +78,9 @@ public sealed class ViewModelTests
         var vm = Create(new FakeFactory(session));
         try
         {
-            await vm.ConnectCommand.ExecuteAsync(null);
-            Assert.True(vm.IsConnected);
-            Assert.Equal("—", vm.ActiveCount);
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
+            Assert.True(vm.Workspace.IsConnected);
+            Assert.Equal("—", vm.Overview.ActiveCount);
             Assert.True(vm.HasNotice);
             Assert.Equal(0, session.LiveCalls);
         }
@@ -88,16 +93,16 @@ public sealed class ViewModelTests
         var session = new FakeSession();
         var factory = new FakeFactory(session);
         var vm = Create(factory);
-        await vm.ConnectCommand.ExecuteAsync(null);
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
         session.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var refresh = vm.RefreshCommand.ExecuteAsync(null);
-        Assert.True(vm.IsBusy);
+        Assert.True(vm.Workspace.IsBusy);
         await vm.DisconnectCommand.ExecuteAsync(null);
         await refresh;
         Assert.Equal(1, factory.Disposals);
-        Assert.False(vm.IsConnected);
-        Assert.Empty(vm.Sessions);
-        Assert.False(vm.IsBusy);
+        Assert.False(vm.Workspace.IsConnected);
+        Assert.Empty(vm.Activity.Sessions);
+        Assert.False(vm.Workspace.IsBusy);
         await vm.ShutdownAsync();
     }
 
@@ -108,20 +113,22 @@ public sealed class ViewModelTests
         var vm = Create(new FakeFactory(session));
         try
         {
-            await vm.ConnectCommand.ExecuteAsync(null);
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
             vm.PageIndex = 2;
             // Fake methods complete synchronously; navigation completes the sample immediately.
-            Assert.Single(vm.Queries);
+            Assert.Single(vm.Queries.Rows);
             Assert.Equal(1, session.WorkloadCalls);
             Assert.Equal(0, session.StorageCalls);
-            vm.WorkloadTabIndex = 1;
-            await vm.HistoryLoad;
+            Assert.Equal(0, session.HistoryCalls);
+            // Seven days is further back than QueryLens keeps, so Query Store is read.
+            vm.Queries.RangeIndex = 5;
+            await vm.Queries.Load;
             Assert.Equal(1, session.HistoryCalls);
             vm.PageIndex = 3;
-            Assert.Single(vm.Tables);
-            vm.StorageTabIndex = 2;
+            Assert.Single(vm.Storage.Tables);
+            vm.Storage.TabIndex = 2;
             // Opening the tab loads it; there is nothing to press.
-            await vm.IndexLoad;
+            await vm.Storage.IndexLoad;
             Assert.Equal(1, session.IndexCalls);
             Assert.True(vm.RefreshCommand.CanExecute(null));
             await vm.RefreshCommand.ExecuteAsync(null);
@@ -137,15 +144,15 @@ public sealed class ViewModelTests
         var vm = Create(new FakeFactory(session));
         try
         {
-            await vm.ConnectCommand.ExecuteAsync(null);
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
             vm.PageIndex = 4;
-            vm.MaskSql = false;
-            Assert.Empty(vm.Sessions);
-            Assert.True(vm.IsUnmasked);
+            vm.Settings.MaskSql = false;
+            Assert.Empty(vm.Activity.Sessions);
+            Assert.True(vm.Settings.IsUnmasked);
             var calls = session.LiveCalls;
             vm.PageIndex = 1;
             Assert.Equal(calls + 1, session.LiveCalls);
-            Assert.Equal(2, vm.Sessions.Count);
+            Assert.Equal(2, vm.Activity.Sessions.Count);
         }
         finally { await vm.ShutdownAsync(); }
     }
@@ -167,31 +174,36 @@ public sealed class ViewModelTests
     }
 
     [Fact]
-    public async Task History_uses_the_chosen_time_range_and_ranks_locally()
+    public async Task The_time_range_picks_where_queries_come_from_and_ranking_is_local()
     {
         var session = new FakeSession();
         var vm = Create(new FakeFactory(session));
         try
         {
-            await vm.ConnectCommand.ExecuteAsync(null);
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
             vm.PageIndex = 2;
-            vm.WorkloadTabIndex = 1;
-            // Opening the tab loads it, and so does every change to the range.
-            Assert.Equal(1, session.HistoryCalls);
-            vm.HistoryRangeIndex = 4;
-            (vm.HistoryFromDate, vm.HistoryFromTime) = (new DateTime(2026, 3, 2), new TimeSpan(9, 0, 0));
-            (vm.HistoryToDate, vm.HistoryToTime) = (new DateTime(2026, 3, 2), new TimeSpan(8, 0, 0));
-            Assert.Empty(vm.History);
-            vm.HistoryToTime = new TimeSpan(10, 30, 0);
-            await vm.HistoryLoad;
+            // Everything cached is the plan cache.
+            Assert.Equal(1, session.WorkloadCalls);
+            Assert.Equal(0, session.HistoryCalls);
+            var queries = vm.Queries;
+            queries.RangeIndex = 6;
             var calls = session.HistoryCalls;
+            (queries.FromDate, queries.FromTime) = (new DateTime(2026, 3, 2), new TimeSpan(9, 0, 0));
+            (queries.ToDate, queries.ToTime) = (new DateTime(2026, 3, 2), new TimeSpan(8, 0, 0));
+            Assert.Empty(queries.Rows);
+            queries.ToTime = new TimeSpan(10, 30, 0);
+            await queries.Load;
+            Assert.True(session.HistoryCalls > calls);
+            calls = session.HistoryCalls;
             Assert.Equal(new DateTime(2026, 3, 2, 9, 0, 0), session.HistoryRange.From.LocalDateTime);
             Assert.Equal(new DateTime(2026, 3, 2, 10, 30, 0), session.HistoryRange.To.LocalDateTime);
-            Assert.Equal(1, vm.History[0].Id);
-            vm.HistoryRankingIndex = 5;
-            Assert.Equal(2, vm.History[0].Id);
+            Assert.Equal("0x1", queries.Rows[0].Hash);
+            queries.RankingIndex = 5;
+            Assert.Equal("0x2", queries.Rows[0].Hash);
             Assert.Equal(calls, session.HistoryCalls);
-            vm.HistoryRangeIndex = 0;
+            queries.RangeIndex = 1;
+            await queries.Load;
+            // With nothing recorded, Query Store fills in.
             Assert.Equal(calls + 1, session.HistoryCalls);
         }
         finally { await vm.ShutdownAsync(); }
@@ -202,12 +214,12 @@ public sealed class ViewModelTests
     {
         var factory = new FakeFactory(new FakeSession());
         var vm = Create(factory);
-        await vm.ConnectCommand.ExecuteAsync(null);
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
         await vm.DisconnectCommand.ExecuteAsync(null);
-        Assert.Empty(vm.Sessions);
-        vm.Password = "new-in-memory-password";
-        await vm.ConnectCommand.ExecuteAsync(null);
-        Assert.True(vm.IsConnected);
+        Assert.Empty(vm.Activity.Sessions);
+        vm.Connection.Password = "new-in-memory-password";
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
+        Assert.True(vm.Workspace.IsConnected);
         Assert.Equal(2, factory.OpenCalls);
         await vm.ShutdownAsync();
         Assert.Equal(2, factory.Disposals);

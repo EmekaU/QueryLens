@@ -27,6 +27,8 @@ grouped AS (
         SUM(total_grant_kb) OVER (PARTITION BY database_id, group_key) AS grant_kb,
         SUM(total_used_grant_kb) OVER (PARTITION BY database_id, group_key) AS used_grant_kb,
         SUM(total_spills) OVER (PARTITION BY database_id, group_key) AS spills,
+        SUM(total_rows) OVER (PARTITION BY database_id, group_key) AS returned,
+        MAX(max_elapsed_time) OVER (PARTITION BY database_id, group_key) AS worst_duration,
         MAX(max_dop) OVER (PARTITION BY database_id, group_key) AS max_dop,
         MAX(last_execution_time) OVER (PARTITION BY database_id, group_key) AS last_run,
         ROW_NUMBER() OVER (PARTITION BY database_id, group_key ORDER BY last_execution_time DESC) AS recency
@@ -60,7 +62,9 @@ SELECT
     DATEADD(MINUTE, DATEDIFF(MINUTE, SYSDATETIME(), SYSUTCDATETIME()), r.last_run) AS LastExecutionUtc,
     LEFT(SUBSTRING(t.text, r.statement_start_offset / 2 + 1,
         (CASE r.statement_end_offset WHEN -1 THEN DATALENGTH(t.text) ELSE r.statement_end_offset END
-            - r.statement_start_offset) / 2 + 1), 4000) AS SqlText
+            - r.statement_start_offset) / 2 + 1), 4000) AS SqlText,
+    r.returned AS TotalRows,
+    CAST(r.worst_duration AS float) / 1000 AS MaxDurationMilliseconds
 FROM ranked AS r
 OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) AS t
 WHERE ISNULL(t.text, N'') NOT LIKE N'%/*querylens*/%' AND (r.cpu_rank <= @Top OR r.duration_rank <= @Top OR r.average_rank <= @Top OR r.average_cpu_rank <= @Top

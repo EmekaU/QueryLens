@@ -27,17 +27,18 @@ public sealed class DesktopViewTests
     {
         var folder = Directory.CreateTempSubdirectory("querylens-view");
         var history = new QueryLens.History.HistoryStore(Path.Combine(folder.FullName, "history.db"));
-        var vm = new MainWindowViewModel(new FakeFactory(new FakeSession()), NullLogger.Instance, historyStore: history)
-        { Username = "user", Password = "test-password", Database = "example" };
+        var fake = new FakeSession();
+        var vm = new MainWindowViewModel(new FakeFactory(fake), NullLogger.Instance, historyStore: history);
+        (vm.Connection.Username, vm.Connection.Password, vm.Connection.Database) = ("user", "test-password", "example");
         var window = new MainWindow(vm, NullLogger.Instance);
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "QueryLens · Connect to server");
         SaveFrame(window, "connection.png");
 
-        await vm.ConnectCommand.ExecuteAsync(null);
+        await vm.Connection.ConnectCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.IsConnected);
+        Assert.True(vm.Workspace.IsConnected);
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.StartsWith("1 session is blocked") == true);
         SaveFrame(window, "overview.png");
 
@@ -48,66 +49,120 @@ public sealed class DesktopViewTests
             SaveFrame(window, $"page-{page}.png");
         }
         vm.PageIndex = 3;
-        vm.StorageTabIndex = 2;
-        await vm.IndexLoad;
+        vm.Storage.TabIndex = 2;
+        await vm.Storage.IndexLoad;
         Dispatcher.UIThread.RunJobs();
         SaveFrame(window, "indexes.png");
+        var queries = vm.Queries;
         vm.PageIndex = 2;
+        await queries.Load;
         Dispatcher.UIThread.RunJobs();
-        vm.SelectedQuery = vm.Queries[0];
+        queries.Selected = queries.Rows[0];
         Dispatcher.UIThread.RunJobs();
+        SaveFrame(window, "queries-sql.png");
+        SelectDetail(window, "Measurements");
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Average page reads");
         SaveFrame(window, "measurements.png");
-        vm.WorkloadTabIndex = 1;
-        vm.HistoryRangeIndex = 4;
-        await vm.HistoryLoad;
+        queries.RangeIndex = 5;
+        await queries.Load;
         Dispatcher.UIThread.RunJobs();
-        SaveFrame(window, "history.png");
+        SaveFrame(window, "query-store.png");
+
+        var created = new DateTime(2026, 1, 1, 11, 0, 0);
+        fake.Counters = [new("1:0x1", "example", 40, 0, 2_000_000, 48_000, created, "SELECT * FROM dbo.Orders WHERE CustomerId = ?")];
+        queries.TabIndex = QueriesViewModel.CompareTab;
+        await queries.Compare.SaveBaselineCommand.ExecuteAsync(null);
+        fake.Counters = [new("1:0x1", "example", 60, 0, 2_100_000, 48_400, created, "SELECT * FROM dbo.Orders WHERE CustomerId = ?")];
+        await queries.Compare.CompareCommand.ExecuteAsync(null);
+        queries.Compare.SelectedComparison = queries.Compare.Comparisons[0];
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "−98%");
+        SaveFrame(window, "compare.png");
+
+        // One side of the deadlock is the cached sample query, hash 0x1234.
+        fake.DeadlockData = new([new(DateTime.UtcNow,
+            [new(57, true, "example", "Shop", "app", "X", 2000, "read committed (2)", "UPDATE dbo.Orders SET Total = ? WHERE OrderId = ?", null) { QueryHashes = ["0x1234"] },
+             new(60, false, "example", "Shop", "app", "X", 1500, "read committed (2)", "UPDATE dbo.Customers SET Name = ? WHERE Id = ?", null)],
+            [new("keylock", "example.dbo.Orders", "PK_Orders", [new(60, "X")], [new(57, "X")])])], 0);
+        queries.TabIndex = QueriesViewModel.DeadlocksTab;
+        await queries.Deadlocks.DeadlockLoad;
+        queries.Deadlocks.Selected = Assert.Single(queries.Deadlocks.Rows);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("rolled back as the victim", queries.Deadlocks.Selected.Details);
+        SaveFrame(window, "deadlocks.png");
+
+        var seen = new DateTime(2026, 1, 1, 9, 0, 0);
+        for (var minute = 0; minute < 3; minute++)
+            history.AddReading("localhost:1433", new(seen.AddHours(3).AddMinutes(minute),
+                [new("5:0x9999", "example", 1 + minute, 0, 1000, 10, seen, "SELECT OrderId FROM dbo.Orders WHERE CustomerId = ?", 100 + 100 * minute),
+                 new("5:0x1234", "example", 5 + 100 * minute, 0, (5 + 100 * minute) * 800, 100 * minute, seen, "SELECT * FROM dbo.OrderLines WHERE OrderId = ?", 5 + 100 * minute)], [], true));
+        history.AddSample("localhost:1433", [FakeSession.SampleSession() with { QueryHash = "0x1234" },
+            FakeSession.SampleSession(52, "OtherApp", "LCK_M_S", 51) with { QueryHash = "0x1234" }], true);
+        queries.TabIndex = QueriesViewModel.QueriesTab;
+        queries.RangeIndex = 2;
+        await queries.Load;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(queries.HasGaps);
+        var repeated = Assert.Single(queries.Rows, r => r.IsRepeated);
+        // Everything known about the query is flagged in the list and gathered below it.
+        Assert.Equal("N+1? · Deadlock", repeated.Flag);
+        queries.Selected = repeated;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, queries.Sightings.Count);
+        Assert.Equal("Waits & blocking (1 blocked)", queries.WaitsHeader);
+        Assert.Equal("Deadlocks (1)", queries.DeadlocksHeader);
+        Assert.Equal("Patterns (N+1?)", queries.PatternsHeader);
+        SelectDetail(window, "Waits & blocking (1 blocked)");
+        SaveFrame(window, "query-waits.png");
+        SelectDetail(window, "Patterns (N+1?)");
+        SaveFrame(window, "query-pattern.png");
+        SelectDetail(window, "Deadlocks (1)");
+        SaveFrame(window, "query-deadlock.png");
+        queries.FlaggedOnly = true;
+        Assert.All(queries.Rows, r => Assert.NotEqual("", r.Flag));
+        queries.FlaggedOnly = false;
+
+        queries.TabIndex = QueriesViewModel.RanTab;
+        Dispatcher.UIThread.RunJobs();
+        queries.SelectedRequest = queries.Requests[0];
+        Dispatcher.UIThread.RunJobs();
+        SaveFrame(window, "what-ran.png");
+
         vm.PageIndex = 0;
-        history.AddSample("localhost:1433", [FakeSession.SampleSession(), FakeSession.SampleSession(52, "OtherApp", "LCK_M_S", 51)], true);
-        // Opening the page and choosing a range are enough; there is nothing to press.
-        vm.RecordedRangeIndex = 2;
-        vm.PageIndex = 1;
-        await vm.RecordedLoad;
+        await vm.Overview.OverviewLoad;
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.RecordedRequests.Count >= 2);
-        Assert.True(vm.HasGaps);
-        vm.SelectedRequest = vm.RecordedRequests[0];
-        Dispatcher.UIThread.RunJobs();
-        SaveFrame(window, "recorded.png");
-        vm.BlockedOnly = false;
-        vm.PageIndex = 0;
-        await vm.OverviewLoad;
-        Dispatcher.UIThread.RunJobs();
-        Assert.Equal(30, vm.Timeline.Count);
-        Assert.Contains(vm.Timeline, b => b.BlockedHeight > 0);
+        Assert.Equal(30, vm.Overview.Timeline.Count);
+        Assert.Contains(vm.Overview.Timeline, b => b.BlockedHeight > 0);
         SaveFrame(window, "overview-history.png");
-        vm.OpenTimelineCommand.Execute(vm.Timeline[^1]);
-        Assert.Equal(1, vm.PageIndex);
-        await vm.RecordedLoad;
-        Assert.NotEmpty(vm.RecordedRequests);
-        vm.RecordedRangeIndex = 2;
-        vm.BlockedOnly = true;
-        await vm.RecordedLoad;
-        Assert.All(vm.RecordedRequests, r => Assert.NotEqual("—", r.Blocker));
-        Assert.NotEmpty(vm.RecordedRequests);
-        vm.RecordedRangeIndex = 5;
-        await vm.RecordedLoad;
-        Assert.NotEmpty(vm.RecordedRequests);
+        vm.Overview.OpenTimelineCommand.Execute(vm.Overview.Timeline[^1]);
+        Assert.Equal(2, vm.PageIndex);
+        await queries.Load;
+        Assert.Equal(QueriesViewModel.RanTab, queries.TabIndex);
+        Assert.NotEmpty(queries.Requests);
+        queries.BlockedOnly = true;
+        Assert.NotEmpty(queries.Requests);
+        Assert.All(queries.Requests, r => Assert.NotEqual("—", r.Blocker));
         Dispatcher.UIThread.RunJobs();
         SaveFrame(window, "custom-range.png");
         // Moving the range changes the results without pressing anything.
-        vm.RecordedToDate = vm.RecordedFromDate!.Value.AddDays(-1);
-        await vm.RecordedLoad;
-        Assert.Empty(vm.RecordedRequests);
-        vm.RecordedRangeIndex = 0;
-        Assert.All(vm.Sessions, r => Assert.True(r.IsBlocked));
-        Assert.NotEmpty(vm.Sessions);
+        queries.ToDate = queries.FromDate!.Value.AddDays(-1);
+        Assert.Empty(queries.Requests);
+        vm.Overview.OpenAttentionCommand.Execute(new AttentionRow("Blocked", "", 52, true));
+        Assert.Equal(1, vm.PageIndex);
+        Assert.Equal(52, vm.Activity.SelectedSession?.Id);
         Dispatcher.UIThread.RunJobs();
-        SaveFrame(window, "live-blocked.png");
+        SaveFrame(window, "live.png");
         await vm.ShutdownAsync();
         window.Close();
         folder.Delete(true);
+    }
+
+    // The tabs under a selected query.
+    private static void SelectDetail(Window window, string header)
+    {
+        var tab = window.GetVisualDescendants().OfType<TabItem>().First(t => Equals(t.Header, header));
+        tab.IsSelected = true;
+        Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]
@@ -117,7 +172,7 @@ public sealed class DesktopViewTests
             new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         var window = provider.GetRequiredService<MainWindow>();
         var vm = Assert.IsType<MainWindowViewModel>(window.DataContext);
-        Assert.False(vm.IsConnected);
+        Assert.False(vm.Workspace.IsConnected);
         await vm.ShutdownAsync();
     }
 
