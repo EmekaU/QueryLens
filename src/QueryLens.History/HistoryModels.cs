@@ -32,4 +32,6 @@ public sealed record HistoryReport(IReadOnlyList<Period> Recorded, IReadOnlyList
     IReadOnlyList<RecordedWait> Waits, IReadOnlyList<UnrecordedWork> Unrecorded, bool IsLimited)
 {
     public IReadOnlyList<NPlusOne> NPlusOnes { get; init; } = [];
+    /// <summary>Intervals between successful counter readings, not merely live sampling coverage.</summary>
+    public IReadOnlyList<Period> CounterCoverage { get; init; } = [];
 }

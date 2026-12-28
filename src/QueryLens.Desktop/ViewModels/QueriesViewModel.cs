@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using QueryLens.Desktop.Services;
+using QueryLens.Data.Models;
 using QueryLens.History;
 
 namespace QueryLens.Desktop.ViewModels;
@@ -205,7 +206,7 @@ public sealed partial class QueriesViewModel : PageViewModel
             var queryStore = Workspace.Overview?.QueryStoreState is "READ_ONLY" or "READ_WRITE";
             var older = from < now - HistoryStore.Retention - TimeSpan.FromMinutes(1);
             var source = range == EverythingCached ? Source.Cache
-                : queryStore && (older || report is not { Recorded.Count: > 0 }) ? Source.QueryStore
+                : queryStore && !HistoryCoverage.Covers(report?.CounterCoverage ?? [], from, to) ? Source.QueryStore
                 : Source.Recorded;
 
             IReadOnlyList<QueryListRow> rows;
@@ -223,14 +224,30 @@ public sealed partial class QueriesViewModel : PageViewModel
             }
             else if (source == Source.QueryStore)
             {
-                var stored = await session.GetHistoryAsync(from, to, token);
-                rows = stored.Select(q => QueryListRow.Stored(new HistoryRow(q), _database)).ToArray();
+                IReadOnlyList<QueryHistory> stored;
+                var unavailable = false;
+                try { stored = await session.GetHistoryAsync(from, to, token); }
+                catch (Exception e) when (!token.IsCancellationRequested)
+                {
+                    Workspace.Logger.LogError(e, "Reading Query Store history failed");
+                    stored = [];
+                    unavailable = true;
+                }
+                rows = QueryHistoryMerge.Combine(
+                    stored.Select(q => QueryListRow.Stored(new HistoryRow(q), _database)).ToArray(),
+                    (report?.Queries ?? []).Select(q => QueryListRow.Recorded(new RecordedQueryRow(q))).ToArray(), _database);
                 Workspace.SampleStatus = "";
-                if (stored.Count == 0) notice = $"Query Store has nothing for {Span(from, to)}.";
+                if (stored.Count == 0) notice = unavailable ? "Query Store could not be read; showing available local history."
+                    : $"Query Store has nothing for {Span(from, to)}.";
                 else
                 {
                     var end = stored[0].CoveredTo < now ? stored[0].CoveredTo : now;
                     notice = $"From Query Store, {_database} only · covers {Span(stored[0].CoveredFrom, end)} (your time). It counts whole time slots, so this can be wider than your range.";
+                }
+                notice += " Local-only queries are also shown with partial sampled totals. Matching query totals are not added together. Query Store supplies ranked candidates, not a complete execution log. Request, blocking and pattern evidence still needs local recording.";
+                if (stored.Count == 0)
+                {
+                    notice += " Query Store supplied no query totals; local evidence may be incomplete.";
                 }
             }
             else
@@ -247,7 +264,10 @@ public sealed partial class QueriesViewModel : PageViewModel
             _report = report;
             _all = rows;
             Notice = unreadable ? notice + " The saved history could not be read. Check the local log." : notice;
-            GapNotice = source == Source.Recorded && report is not null ? DescribeGaps(report) : "";
+            GapNotice = source == Source.Cache ? "" :
+                (report is null ? "No local request, blocking or pattern coverage is available for this range." : DescribeGaps(report));
+            if (source != Source.Cache && !HistoryCoverage.Covers(report?.CounterCoverage ?? [], from, to))
+                GapNotice += (GapNotice.Length == 0 ? "" : "\n") + "Local counter coverage is incomplete. Query Store can supplement only the connected database; other databases and local-only evidence may have gaps.";
             ShowRows();
         });
     }
