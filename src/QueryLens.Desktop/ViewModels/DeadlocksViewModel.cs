@@ -94,15 +94,19 @@ public sealed partial class DeadlocksViewModel(Workspace workspace) : PageViewMo
         return DeadlockLoad = Workspace.RunAsync(async (session, token) =>
         {
             if (load != _load) return;
+            var revision = Workspace.Revision;
             Notice = "Reading what SQL Server recorded…";
             var list = await session.GetDeadlocksAsync(token);
             if (load != _load) return;
             var server = Workspace.Server;
-            _saved = Workspace.History is { } history ? await Task.Run(() =>
+            var saved = Workspace.History is { } history ? await Task.Run(() =>
             {
                 history.AddDeadlockLinks(server, HistoryRecorder.Links(list));
                 return history.ReadDeadlockLinks(server);
             }, token) : HistoryRecorder.Links(list);
+            token.ThrowIfCancellationRequested();
+            if (load != _load || revision != Workspace.Revision) return;
+            _saved = saved;
             var selected = Selected?.Source.OccurredUtc;
             Rows = list.Items.Select(d => new DeadlockRow(d)).ToArray();
             Selected = Rows.FirstOrDefault(d => d.Source.OccurredUtc == selected);
