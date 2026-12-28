@@ -52,6 +52,8 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
             CREATE TABLE IF NOT EXISTS wait_counters (server TEXT, wait TEXT, tasks INTEGER, ms INTEGER, PRIMARY KEY (server, wait));
             CREATE TABLE IF NOT EXISTS waits (server TEXT, last INTEGER, wait TEXT, tasks INTEGER, ms INTEGER);
             CREATE TABLE IF NOT EXISTS readings (server TEXT PRIMARY KEY, last INTEGER, server_time TEXT);
+            CREATE TABLE IF NOT EXISTS counter_coverage (server TEXT, start INTEGER, last INTEGER);
+            CREATE INDEX IF NOT EXISTS counter_coverage_time ON counter_coverage (server, last);
             CREATE TABLE IF NOT EXISTS baselines (server TEXT PRIMARY KEY, server_time TEXT);
             CREATE TABLE IF NOT EXISTS deadlock_links (server TEXT, at INTEGER, db TEXT, hash TEXT, PRIMARY KEY (server, at, db, hash));
             CREATE INDEX IF NOT EXISTS queries_time ON queries (server, last);
@@ -182,6 +184,10 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                     new { server, w.WaitType, w.WaitCount, w.WaitMilliseconds }, tx);
             }
 
+            if (previous is { } covered && !gap)
+                db.Execute("INSERT INTO counter_coverage VALUES (@server, @start, @now)",
+                    new { server, start = covered.Last, now }, tx);
+
             db.Execute("INSERT OR REPLACE INTO readings VALUES (@server, @now, @time)",
                 new { server, now, time = reading.ServerTime.ToString("O") }, tx);
             tx.Commit();
@@ -279,9 +285,12 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                 .Select(p => new NPlusOne(p.DatabaseName, p.Child, p.Parent, Text(p.Child), Text(p.Parent),
                     p.Readings, p.ChildRuns, p.ParentRuns, p.ParentRows, p.ChildDurationMicroseconds)).ToList();
 
+            var coverage = db.Query<(long Start, long Last)>(
+                "SELECT start, last FROM counter_coverage WHERE server = @server AND last > @start AND start < @end ORDER BY start", args)
+                .Select(p => new Period(Time(p.Start), Time(p.Last))).ToArray();
             return new(recorded.Select(r => new Period(Time(r.From), Time(r.To))).ToList(), gaps,
                 requests.Take(RowLimit).ToList(), queries.Take(RowLimit).ToList(), waits, unrecorded,
-                requests.Count > RowLimit || queries.Count > RowLimit) { NPlusOnes = patterns };
+                requests.Count > RowLimit || queries.Count > RowLimit) { NPlusOnes = patterns, CounterCoverage = coverage };
         }
     }
 
@@ -412,6 +421,7 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                 DELETE FROM queries WHERE last < @oldest;
                 DELETE FROM waits WHERE last < @oldest;
                 DELETE FROM deadlock_links WHERE at < @oldest;
+                DELETE FROM counter_coverage WHERE last < @oldest;
                 DELETE FROM readings WHERE last < @oldest;
                 DELETE FROM counters WHERE server NOT IN (SELECT server FROM readings);
                 DELETE FROM baselines WHERE server NOT IN (SELECT server FROM readings);

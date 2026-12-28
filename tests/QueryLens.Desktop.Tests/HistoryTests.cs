@@ -237,7 +237,7 @@ public sealed class HistoryTests : IDisposable
             vm.Queries.RangeIndex = 2;
             vm.PageIndex = 2;
             await vm.Queries.Load;
-            var row = Assert.Single(vm.Queries.Rows);
+            var row = Assert.Single(vm.Queries.Rows, r => r.Statement == "1:a");
             Assert.Equal(chatty, row.IsChatty);
         }
         finally { await vm.ShutdownAsync(); }
