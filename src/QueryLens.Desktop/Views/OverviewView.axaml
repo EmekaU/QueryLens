@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.OverviewView" x:DataType="vm:OverviewViewModel">
+    <ScrollViewer>
+        <StackPanel Spacing="8">
+            <Panel>
+                <Border Classes="card" IsVisible="{Binding IsCalm}" Padding="10,6"><TextBlock Text="{Binding Headline}" FontWeight="Bold" TextWrapping="Wrap" /></Border>
+                <Border IsVisible="{Binding HasBlocking}" Background="#FDECEA" BorderBrush="#E2A29C" BorderThickness="1" CornerRadius="3" Padding="10,6"><TextBlock Text="{Binding Headline}" FontWeight="Bold" Foreground="#8C1D17" TextWrapping="Wrap" /></Border>
+            </Panel>
+            <Border Classes="card" Padding="0">
+                <Grid ColumnDefinitions="*,*,*,*">
+                    <Border Grid.Column="0" BorderBrush="{StaticResource LineBrush}" Padding="10,4">
+                        <StackPanel><TextBlock Text="Active" Classes="muted" /><TextBlock Text="{Binding ActiveCount}" Classes="metric" /></StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0" Padding="10,4">
+                        <StackPanel><TextBlock Text="Blocked" Classes="muted" /><TextBlock Text="{Binding BlockedCount}" Classes="metric" Classes.danger="{Binding HasBlocking}" /></StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0" Padding="10,4">
+                        <StackPanel><TextBlock Text="Waiting for memory" Classes="muted" /><TextBlock Text="{Binding GrantWaitCount}" Classes="metric" /></StackPanel>
+                    </Border>
+                    <Border Grid.Column="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0" Padding="10,4">
+                        <StackPanel><TextBlock Text="Open transactions" Classes="muted" /><TextBlock Text="{Binding TransactionCount}" Classes="metric" /></StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+            <Border Classes="notice" IsVisible="{Binding HasLimit}"><TextBlock Text="{Binding LimitNotice}" TextWrapping="Wrap" /></Border>
+            <Border Classes="card" Padding="0">
+                <StackPanel>
+                    <Border Classes="header"><TextBlock Text="Last hour" FontWeight="Bold" /></Border>
+                    <ItemsControl ItemsSource="{Binding Timeline}" Margin="8,6,8,0" Height="60">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TimelineBar">
+                                <Button Background="Transparent" BorderThickness="0" Padding="1,0" Height="60" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Bottom"
+                                        ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenTimelineCommand}" CommandParameter="{Binding}">
+                                    <Panel Height="56">
+                                        <Border Background="#E8E5F0" IsVisible="{Binding IsGap}" />
+                                        <Border Background="#C9C0DD" Height="2" VerticalAlignment="Bottom" IsVisible="{Binding IsRecorded}" />
+                                        <StackPanel VerticalAlignment="Bottom">
+                                            <Border Background="#B3261E" Height="{Binding BlockedHeight}" />
+                                            <Border Background="#7A4E9E" Height="{Binding ActiveHeight}" />
+                                        </StackPanel>
+                                    </Panel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,2,8,4">
+                        <TextBlock Text="60 min ago" Classes="muted" />
+                        <TextBlock Grid.Column="1" Text="Requests seen · purple: running · red: blocked · flat line: nothing running · gray: was not profiling" Classes="muted" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="Now" Classes="muted" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Classes="card" Padding="0">
+                <StackPanel>
+                    <Border Classes="header"><TextBlock Text="Needs attention" FontWeight="Bold" /></Border>
+                    <TextBlock Text="Nothing is over your limits right now." Classes="muted" Margin="8,4" IsVisible="{Binding HasNoAttention}" />
+                    <ItemsControl ItemsSource="{Binding Attention}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AttentionRow">
+                                <Button Classes="row" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenAttentionCommand}" CommandParameter="{Binding}">
+                                    <Grid ColumnDefinitions="140,*,Auto">
+                                        <TextBlock Text="{Binding Problem}" FontWeight="Bold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="view ›" Classes="muted" Margin="10,0,0,0" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Grid ColumnDefinitions="*,8,*">
+                <Border Classes="card" Padding="0">
+                    <StackPanel>
+                        <Border Classes="header"><TextBlock Text="Top queries by CPU, last hour" FontWeight="Bold" /></Border>
+                        <TextBlock Text="Nothing recorded yet." Classes="muted" Margin="8,4" IsVisible="{Binding !BusiestQueries.Count}" />
+                        <ItemsControl ItemsSource="{Binding BusiestQueries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RankedLine">
+                                    <Button Classes="row" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenTopQueriesCommand}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="card" Padding="0">
+                    <StackPanel>
+                        <Border Classes="header"><TextBlock Text="Top waits, total for the last hour ⓘ" FontWeight="Bold" Background="Transparent" ToolTip.Tip="Totals for the whole server over this time range, counting only while QueryLens was profiling. Many tasks can wait at once, so a total can be longer than the range itself." /></Border>
+                        <TextBlock Text="Nothing recorded yet." Classes="muted" Margin="8,4" IsVisible="{Binding !TopWaits.Count}" />
+                        <ItemsControl ItemsSource="{Binding TopWaits}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RankedLine">
+                                    <Button Classes="row" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenTopWaitsCommand}">
+                                        <Grid ColumnDefinitions="*,Auto" Background="Transparent" ToolTip.Tip="{Binding Help}">
+                                            <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <TextBlock Classes="muted"><Run Text="{Binding ServerLabel}" /><Run Text=" · " /><Run Text="{Binding HardwareLabel}" /><Run Text=" · Query Store: " /><Run Text="{Binding QueryStoreLabel}" /></TextBlock>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

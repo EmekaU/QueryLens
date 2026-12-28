@@ -1,0 +1,26 @@
+QueryLens for macOS
+
+Requires macOS 14 (Sonoma) or later.
+Use osx-arm64 for Apple Silicon; osx-x64 for Intel Macs.
+The .NET runtime is included. No separate .NET installation is required.
+
+INSTALL
+1. Drag QueryLens.app onto the Applications shortcut.
+2. Eject this disk image.
+3. Open QueryLens from Applications.
+
+This local build is ad-hoc signed, not Apple Developer ID signed or notarized.
+If macOS blocks it, only if you trust the source, use System Settings >
+Privacy & Security > Open Anyway after trying to open it.
+Managed computers may require administrator approval. Do not disable Gatekeeper.
+
+UPGRADE
+Quit QueryLens before replacing it in Applications.
+Local settings, saved connections and recorded history are left unchanged.
+
+UNINSTALL
+Quit QueryLens and move QueryLens.app from Applications to the Trash.
+This does not delete your local data. On macOS it is normally stored in
+~/Library/Application Support/QueryLens (the .NET LocalApplicationData directory).
+Inspect that folder before deleting it if you also want to remove settings,
+saved credentials, logs and history.

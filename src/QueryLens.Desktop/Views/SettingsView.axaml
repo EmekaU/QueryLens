@@ -1,0 +1,99 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.SettingsView" x:DataType="vm:SettingsViewModel">
+    <ScrollViewer>
+        <StackPanel Spacing="8" MaxWidth="760" HorizontalAlignment="Left">
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Privacy" Classes="section" />
+                    <CheckBox Content="Mask values in SQL text" IsChecked="{Binding MaskSql}" />
+                    <TextBlock Text="Applies on screen and to newly recorded history. While it is off, real values are saved to this computer and stay for up to 24 hours. Masking comes back on every time the app starts." Classes="muted" />
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="History" Classes="section" />
+                    <CheckBox Content="Record history while connected" IsChecked="{Binding RecordHistory}" />
+                    <TextBlock Text="Samples running requests every 10 seconds and query totals every minute, saved on this computer for 24 hours." Classes="muted" />
+                    <Button Content="Delete saved history" Command="{Binding DeleteHistoryCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Refresh" Classes="section" />
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Spacing="3" Margin="0,0,16,0"><TextBlock Text="Seconds between live samples" /><TextBlock Text="Overview and Activity. Shorter intervals add load on the server." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding RefreshChoices}" SelectedItem="{Binding RefreshSeconds}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Seconds between live samples" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Needs attention on Overview" Classes="section" />
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Blocked longer than" /><TextBlock Text="Seconds." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding BlockedChoices}" SelectedItem="{Binding BlockedSeconds}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Blocked longer than" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Transaction open longer than" /><TextBlock Text="Minutes." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding TransactionChoices}" SelectedItem="{Binding TransactionMinutes}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Transaction open longer than" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Query running longer than" /><TextBlock Text="Seconds." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding RunningChoices}" SelectedItem="{Binding RunningSeconds}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Query running longer than" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Chatty queries" Classes="section" />
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Runs per minute, at least" /><TextBlock Text="At its busiest in the time range." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding ChattyRateChoices}" SelectedItem="{Binding ChattyPerMinute}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Runs per minute, at least" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Average time under" /><TextBlock Text="Milliseconds for each run." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding ChattySpeedChoices}" SelectedItem="{Binding ChattyMilliseconds}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Average time under" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Likely N+1 queries" Classes="section" />
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Repeats in one reading, at least" /><TextBlock Text="Runs of the repeated query within a minute." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding NPlusOneRunChoices}" SelectedItem="{Binding NPlusOneRuns}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Repeats in one reading, at least" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Margin="0,0,16,0"><TextBlock Text="Readings that must agree" /><TextBlock Text="Higher means fewer false alarms." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding NPlusOneReadingChoices}" SelectedItem="{Binding NPlusOneReadings}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Readings that must agree" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Maximum rows to pull" Classes="section" />
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Spacing="3" Margin="0,0,16,0"><TextBlock Text="Activity" /><TextBlock Text="Sessions and memory grants." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding ActivityRowChoices}" SelectedItem="{Binding ActivityRows}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Activity" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Spacing="3" Margin="0,0,16,0"><TextBlock Text="Top queries" /><TextBlock Text="For each way of ranking them." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding TopQueryChoices}" SelectedItem="{Binding TopQueries}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Top queries" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Spacing="3" Margin="0,0,16,0"><TextBlock Text="Tables" /><TextBlock Text="Largest first." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding TableChoices}" SelectedItem="{Binding TableLimit}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Tables" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Spacing="3" Margin="0,0,16,0"><TextBlock Text="Query Store history" /><TextBlock Text="For each way of ranking them." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding HistoryChoices}" SelectedItem="{Binding HistoryLimit}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Query Store history" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,140">
+                        <StackPanel Spacing="3" Margin="0,0,16,0"><TextBlock Text="Index candidates and statistics" /><TextBlock Text="Each list." Classes="muted" /></StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding IndexChoices}" SelectedItem="{Binding IndexLimit}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Index candidates and statistics" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

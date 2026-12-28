@@ -1,5 +1,5 @@
 -- Needed to judge whether MAXDOP and memory settings make sense.
-SELECT
+SELECT /*querylens*/
     cpu_count AS LogicalCpus,
     scheduler_count AS Schedulers,
     physical_memory_kb * 1024 AS PhysicalMemoryBytes

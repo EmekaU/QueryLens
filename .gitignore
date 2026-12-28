@@ -4,3 +4,6 @@
 .vs/
 *.user
 .DS_Store
+/artifacts/
+# Load probe reports are results from one machine, not source.
+/benchmarks/results/

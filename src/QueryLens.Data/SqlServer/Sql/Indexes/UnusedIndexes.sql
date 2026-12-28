@@ -1,6 +1,6 @@
 -- Current database only: nonclustered indexes with no reads since SQL Server started.
 -- Primary keys and unique indexes are left out because they enforce rules even when nothing reads them.
-SELECT
+SELECT /*querylens*/
     sc.name AS SchemaName,
     t.name AS TableName,
     i.name AS IndexName,

@@ -1,12 +1,53 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="QueryLens.Desktop.MainWindow"
-        Title="QueryLens"
-        Width="960" Height="640"
-        MinWidth="600" MinHeight="400">
-    <StackPanel Margin="32" Spacing="12">
-        <TextBlock Text="QueryLens" FontSize="28" FontWeight="SemiBold" />
-        <TextBlock Text="Your database diagnostics workspace."
-                   TextWrapping="Wrap" />
-    </StackPanel>
+        xmlns:vm="using:QueryLens.Desktop.ViewModels"
+        xmlns:views="using:QueryLens.Desktop.Views"
+        x:Class="QueryLens.Desktop.MainWindow" x:DataType="vm:MainWindowViewModel"
+        Title="QueryLens" Icon="/Assets/icon.ico" Width="1200" Height="820" MinWidth="960" MinHeight="640">
+    <Grid>
+        <Panel IsVisible="{Binding ShowConnection}"><views:ConnectionView DataContext="{Binding Connection}" /></Panel>
+        <Grid IsVisible="{Binding Workspace.IsConnected}" RowDefinitions="Auto,Auto,*,Auto">
+            <Border Background="{StaticResource BarBrush}" Padding="6,0">
+                <Grid ColumnDefinitions="*,Auto">
+                    <ListBox Classes="tabs" ItemsSource="{Binding Pages}" SelectedIndex="{Binding PageIndex}">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    </ListBox>
+                    <TextBlock Grid.Column="1" Text="{Binding ConnectionLabel}" Foreground="White" VerticalAlignment="Center" Margin="0,0,6,0" />
+                </Grid>
+            </Border>
+            <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="8,5">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="{Binding PauseLabel}" Command="{Binding ToggleRefreshCommand}" ToolTip.Tip="Start or stop automatic refresh" />
+                        <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding PageDescription}" Classes="muted" VerticalAlignment="Center" Margin="12,0" />
+                    <Button Grid.Column="2" Content="Disconnect" Command="{Binding DisconnectCommand}" />
+                </Grid>
+            </Border>
+            <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" Margin="8">
+                <Border Classes="notice" IsVisible="{Binding HasError}" Margin="0,0,0,6">
+                    <TextBlock Text="{Binding Workspace.ErrorMessage}" TextWrapping="Wrap" />
+                </Border>
+                <Border Grid.Row="1" Classes="notice" IsVisible="{Binding HasNotice}" Margin="0,0,0,6">
+                    <TextBlock Text="{Binding Workspace.Notice}" TextWrapping="Wrap" />
+                </Border>
+                <Grid Grid.Row="2">
+                    <Panel IsVisible="{Binding ShowOverview}"><views:OverviewView DataContext="{Binding Overview}" /></Panel>
+                    <Panel IsVisible="{Binding ShowActivity}"><views:ActivityView DataContext="{Binding Activity}" /></Panel>
+                    <Panel IsVisible="{Binding ShowWorkload}"><views:QueriesView DataContext="{Binding Queries}" /></Panel>
+                    <Panel IsVisible="{Binding ShowStorage}"><views:StorageView DataContext="{Binding Storage}" /></Panel>
+                    <Panel IsVisible="{Binding ShowSettings}"><views:SettingsView DataContext="{Binding Settings}" /></Panel>
+                </Grid>
+            </Grid>
+            <Border Grid.Row="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="10,3">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <TextBlock Text="{Binding MonitoringLabel}" Margin="0,0,16,0" FontWeight="Bold" />
+                    <TextBlock Grid.Column="1" Text="{Binding SampleStatus}" Classes="muted" />
+                    <TextBlock Grid.Column="2" Text="Collecting…" IsVisible="{Binding Workspace.IsBusy}" Margin="0,0,16,0" />
+                    <TextBlock Grid.Column="3" Text="{Binding SidebarNote}" Classes="muted" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
 </Window>
