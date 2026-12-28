@@ -109,10 +109,10 @@ public sealed class DesktopViewTests
         queries.Selected = repeated;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, queries.Sightings.Count);
-        Assert.Equal("Waits & blocking (1 blocked)", queries.WaitsHeader);
+        Assert.Equal("Batch waits & blocking (1)", queries.WaitsHeader);
         Assert.Equal("Deadlocks (1)", queries.DeadlocksHeader);
         Assert.Equal("Patterns (N+1?)", queries.PatternsHeader);
-        SelectDetail(window, "Waits & blocking (1 blocked)");
+        SelectDetail(window, "Batch waits & blocking (1)");
         SaveFrame(window, "query-waits.png");
         SelectDetail(window, "Patterns (N+1?)");
         SaveFrame(window, "query-pattern.png");

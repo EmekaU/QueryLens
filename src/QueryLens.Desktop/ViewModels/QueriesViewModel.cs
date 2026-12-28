@@ -49,7 +49,7 @@ public sealed partial class QueriesViewModel : PageViewModel
     [ObservableProperty] private string _deadlockSummary = "";
     [ObservableProperty] private string? _patternText;
     [ObservableProperty] private string _patternSummary = "";
-    [ObservableProperty] private string _waitsHeader = "Waits & blocking";
+    [ObservableProperty] private string _waitsHeader = "Batch waits & blocking";
     [ObservableProperty] private string _deadlocksHeader = "Deadlocks";
     [ObservableProperty] private string _patternsHeader = "Patterns";
 
@@ -375,7 +375,7 @@ public sealed partial class QueriesViewModel : PageViewModel
         {
             Sightings = []; DeadlockText = PatternText = null;
             SightingSummary = DeadlockSummary = PatternSummary = "";
-            (WaitsHeader, DeadlocksHeader, PatternsHeader) = ("Waits & blocking", "Deadlocks", "Patterns");
+            (WaitsHeader, DeadlocksHeader, PatternsHeader) = ("Batch waits & blocking", "Deadlocks", "Patterns");
             return;
         }
         var matchable = row.Hash.Length > 0;
@@ -387,10 +387,10 @@ public sealed partial class QueriesViewModel : PageViewModel
         if (!sightings.SequenceEqual(Sightings)) Sightings = sightings;
         var blocked = sightings.Count(s => s.Source.BlockedBy is not null);
         var waited = sightings.Count(s => s.Source.Waits.Length > 0);
-        WaitsHeader = blocked > 0 ? $"Waits & blocking ({blocked} blocked)" : "Waits & blocking";
+        WaitsHeader = blocked > 0 ? $"Batch waits & blocking ({blocked})" : "Batch waits & blocking";
         SightingSummary = sightings.Length == 0
-            ? "Not seen running while QueryLens was profiling. It samples every 10 seconds, so short runs are often missed."
-            : $"Seen running {sightings.Length:N0} time{(sightings.Length == 1 ? "" : "s")} · waited {waited:N0} · blocked {blocked:N0}. Sampled every 10 seconds, so short runs are often missed.";
+            ? "No matching recorded batch in this view. Short runs can be missed between samples."
+            : $"Batch-level evidence only: {sightings.Length:N0} matching batches · {waited:N0} had waits · {blocked:N0} had blocking. These waits and blockers may belong to another statement in the same request, not this query. Elapsed time is for the whole request.";
 
         var deadlocks = matchable ? Deadlocks.Involving(row.Database, row.Hash) : [];
         DeadlocksHeader = deadlocks.Count > 0 ? $"Deadlocks ({deadlocks.Count})" : "Deadlocks";
