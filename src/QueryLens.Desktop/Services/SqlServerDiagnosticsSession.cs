@@ -86,10 +86,10 @@ public sealed class SqlServerDiagnosticsSession(
             sessions.Count > _options.ActivityRows || grants.Count > _options.ActivityRows, _options.MaskSql, transactions);
     }, token);
 
-    public Task<DeadlockList> GetDeadlocksAsync(CancellationToken token) => SerialAsync(async () =>
+    public Task<DeadlockList> GetDeadlocksAsync(CancellationToken token, DateTime? fromUtc = null, DateTime? toUtc = null) => SerialAsync(async () =>
     {
         RequireMonitoring();
-        return await activity.GetDeadlocksAsync(token);
+        return await activity.GetDeadlocksAsync(token, fromUtc: fromUtc, toUtc: toUtc);
     }, token);
 
     public Task<WorkloadSnapshot> GetWorkloadAsync(bool force, CancellationToken token) => SerialAsync(async () =>

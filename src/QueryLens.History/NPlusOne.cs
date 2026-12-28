@@ -30,6 +30,9 @@ public static class NPlusOneDetector
     // run together (one row, then one lookup) would match.
     private const int MinimumFanOut = 5;
     private const double Tolerance = 0.2;
+    // Many lists can return the same number of rows. Only this many are compared with each lookup.
+    private const int CandidatesPerChild = 20;
+    private const int CandidatesExamined = 200;
 
     public sealed record Pair(string? DatabaseName, string Child, string Parent, int Readings, long ChildRuns,
         long ParentRuns, long ParentRows, long ChildDurationMicroseconds);
@@ -38,14 +41,15 @@ public static class NPlusOneDetector
     {
         var matches = new Dictionary<(string Child, string Parent), (Pair Pair, double Error)>();
         foreach (var reading in rows.GroupBy(r => (r.Reading, r.DatabaseName)))
+        {
+            var parents = reading.Where(p => p.Executions > 0)
+                .OrderBy(p => p.Returned).ThenBy(p => p.Statement, StringComparer.Ordinal).ToArray();
+            var returned = parents.Select(p => p.Returned).ToArray();
             foreach (var child in reading.Where(c => c.Executions >= limits.MinimumRuns
                 && c.Duration <= c.Executions * MaximumMicrosecondsPerRun))
-                foreach (var parent in reading)
+                foreach (var parent in Closest(parents, returned, child))
                 {
-                    if (parent.Statement == child.Statement || parent.Executions <= 0
-                        || child.Executions < parent.Executions * MinimumFanOut) continue;
                     var error = Math.Abs(parent.Returned - child.Executions) / (double)child.Executions;
-                    if (error > Tolerance) continue;
                     var key = (child.Statement, parent.Statement);
                     var (sum, errors) = matches.TryGetValue(key, out var found) ? found
                         : (new Pair(child.DatabaseName, child.Statement, parent.Statement, 0, 0, 0, 0, 0), 0d);
@@ -56,11 +60,30 @@ public static class NPlusOneDetector
                         ChildDurationMicroseconds = sum.ChildDurationMicroseconds + child.Duration
                     }, errors + error);
                 }
+        }
 
         // One parent for each child: the one agreeing most often, then most closely.
         return matches.Values.Where(m => m.Pair.Readings >= limits.MinimumReadings)
             .GroupBy(m => m.Pair.Child)
             .Select(g => g.OrderByDescending(m => m.Pair.Readings).ThenBy(m => m.Error / m.Pair.Readings).First().Pair)
             .OrderByDescending(p => p.ChildDurationMicroseconds).ToArray();
+    }
+
+    /// <summary>The parents whose row counts are nearest the lookup's run count, from nearest outwards.</summary>
+    private static IEnumerable<StatementReading> Closest(StatementReading[] parents, long[] returned, StatementReading child)
+    {
+        var above = Array.BinarySearch(returned, child.Executions);
+        if (above < 0) above = ~above;
+        var below = above - 1;
+        for (int examined = 0, taken = 0; examined < CandidatesExamined && taken < CandidatesPerChild; examined++)
+        {
+            var up = above < returned.Length ? returned[above] - child.Executions : long.MaxValue;
+            var down = below >= 0 ? child.Executions - returned[below] : long.MaxValue;
+            if (Math.Min(up, down) > child.Executions * Tolerance) yield break;
+            var parent = up <= down ? parents[above++] : parents[below--];
+            if (parent.Statement == child.Statement || child.Executions < parent.Executions * MinimumFanOut) continue;
+            taken++;
+            yield return parent;
+        }
     }
 }

@@ -17,6 +17,8 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
     private const long SampleGap = 30_000;
     private const long ReadingGap = 180_000;
     private const int RowLimit = 500;
+    // The most statement readings searched for patterns, newest first.
+    private const int PatternRowLimit = 100_000;
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly object _sync = new();
@@ -57,6 +59,7 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
             CREATE TABLE IF NOT EXISTS baselines (server TEXT PRIMARY KEY, server_time TEXT);
             CREATE TABLE IF NOT EXISTS deadlock_links (server TEXT, at INTEGER, db TEXT, hash TEXT, PRIMARY KEY (server, at, db, hash));
             CREATE INDEX IF NOT EXISTS queries_time ON queries (server, last);
+            CREATE INDEX IF NOT EXISTS queries_statement ON queries (server, statement, last);
             CREATE INDEX IF NOT EXISTS requests_time ON requests (server, last, first);
             """);
         // Added after the first release. Rows saved before then stay NULL: unknown, not zero.
@@ -210,13 +213,24 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
 
     public HistoryReport Read(string server, DateTimeOffset from, DateTimeOffset to, bool mask, NPlusOneLimits? limits = null)
     {
+        limits ??= new();
+        var (report, readings) = ReadRows(server, from, to, mask, limits);
+        if (readings.Count == 0) return report;
+        // The slow part runs outside the lock, so the recorder can keep writing.
+        var pairs = NPlusOneDetector.Find(readings.Take(PatternRowLimit).ToList(), limits);
+        return report with { NPlusOnes = Describe(server, pairs, mask), PatternsLimited = readings.Count > PatternRowLimit };
+    }
+
+    private (HistoryReport Report, List<StatementReading> Readings) ReadRows(string server, DateTimeOffset from,
+        DateTimeOffset to, bool mask, NPlusOneLimits limits)
+    {
         lock (_sync)
         {
             var now = Now;
             var start = Math.Max(from.ToUnixTimeMilliseconds(), now - (long)Retention.TotalMilliseconds);
             var end = Math.Min(to.ToUnixTimeMilliseconds(), now);
             if (!File.Exists(path) || start >= end)
-                return new([], start < end ? [new(Time(start), Time(end))] : [], [], [], [], [], false);
+                return (new([], start < end ? [new(Time(start), Time(end))] : [], [], [], [], [], false), []);
 
             using var db = Open();
             var args = new { server, start, end, limit = RowLimit + 1 };
@@ -266,31 +280,40 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                     "SELECT start, last, SUM(executions), SUM(cpu) FROM queries WHERE server = @server AND gap = 1 AND last > @start AND start < @end GROUP BY start, last ORDER BY start", args)
                 .Select(u => new UnrecordedWork(Time(u.Start), Time(u.Last), u.Executions, u.Cpu)).ToList();
 
-            limits ??= new();
             // Only statements run or returning rows often enough to be either side of a pair.
             var readings = db.Query<StatementReading>("""
                     SELECT last AS Reading, statement AS Statement, db AS DatabaseName, executions AS Executions,
                         returned AS Returned, duration AS Duration
                     FROM queries WHERE server = @server AND gap = 0 AND last > @start AND last <= @end
                         AND returned IS NOT NULL AND (executions >= @MinimumRuns OR returned >= @MinimumRuns)
-                    """, new { server, start, end, limits.MinimumRuns }).ToList();
+                    ORDER BY last DESC LIMIT @most
+                    """, new { server, start, end, limits.MinimumRuns, most = PatternRowLimit + 1 }).ToList();
+
+            var coverage = db.Query<(long Start, long Last)>(
+                "SELECT start, last FROM counter_coverage WHERE server = @server AND last > @start AND start < @end ORDER BY start", args)
+                .Select(p => new Period(Time(p.Start), Time(p.Last))).ToArray();
+            return (new(recorded.Select(r => new Period(Time(r.From), Time(r.To))).ToList(), gaps,
+                requests.Take(RowLimit).ToList(), queries.Take(RowLimit).ToList(), waits, unrecorded,
+                requests.Count > RowLimit || queries.Count > RowLimit) { CounterCoverage = coverage }, readings);
+        }
+    }
+
+    private IReadOnlyList<NPlusOne> Describe(string server, IReadOnlyList<NPlusOneDetector.Pair> pairs, bool mask)
+    {
+        lock (_sync)
+        {
+            // The history may have been deleted while it was being analysed.
+            if (pairs.Count == 0 || !File.Exists(path)) return [];
+            using var db = Open();
             string? Text(string statement)
             {
                 var row = db.QueryFirstOrDefault<(string? Sql, long Masked)>(
                     "SELECT sql, masked FROM queries WHERE server = @server AND statement = @statement ORDER BY last DESC LIMIT 1",
                     new { server, statement });
-                return Show(row.Sql, row.Masked);
+                return mask && row.Masked == 0 ? SqlTextMasker.Mask(row.Sql) : row.Sql;
             }
-            var patterns = NPlusOneDetector.Find(readings, limits)
-                .Select(p => new NPlusOne(p.DatabaseName, p.Child, p.Parent, Text(p.Child), Text(p.Parent),
-                    p.Readings, p.ChildRuns, p.ParentRuns, p.ParentRows, p.ChildDurationMicroseconds)).ToList();
-
-            var coverage = db.Query<(long Start, long Last)>(
-                "SELECT start, last FROM counter_coverage WHERE server = @server AND last > @start AND start < @end ORDER BY start", args)
-                .Select(p => new Period(Time(p.Start), Time(p.Last))).ToArray();
-            return new(recorded.Select(r => new Period(Time(r.From), Time(r.To))).ToList(), gaps,
-                requests.Take(RowLimit).ToList(), queries.Take(RowLimit).ToList(), waits, unrecorded,
-                requests.Count > RowLimit || queries.Count > RowLimit) { NPlusOnes = patterns, CounterCoverage = coverage };
+            return pairs.Select(p => new NPlusOne(p.DatabaseName, p.Child, p.Parent, Text(p.Child), Text(p.Parent),
+                p.Readings, p.ChildRuns, p.ParentRuns, p.ParentRows, p.ChildDurationMicroseconds)).ToList();
         }
     }
 
@@ -339,15 +362,6 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
         }
     }
 
-    // Only statements run or returning rows often enough to be either side of a pair.
-    private static List<StatementReading> Readings(SqliteConnection db, string server, long start, long end, NPlusOneLimits limits) =>
-        db.Query<StatementReading>("""
-            SELECT last AS Reading, statement AS Statement, db AS DatabaseName, executions AS Executions,
-                returned AS Returned, duration AS Duration
-            FROM queries WHERE server = @server AND gap = 0 AND last > @start AND last <= @end
-                AND returned IS NOT NULL AND (executions >= @MinimumRuns OR returned >= @MinimumRuns)
-            """, new { server, start, end, limits.MinimumRuns }).ToList();
-
     public void AddDeadlockLinks(string server, IReadOnlyList<DeadlockLink> links)
     {
         if (links.Count == 0) return;
@@ -376,6 +390,29 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                     "SELECT at, db, hash FROM deadlock_links WHERE server = @server AND at >= @oldest",
                     new { server, oldest = Now - (long)Retention.TotalMilliseconds })
                 .Select(r => new DeadlockLink(Time(r.At).UtcDateTime, r.Database, r.Hash)).ToList();
+        }
+    }
+
+    /// <summary>Filter by query before applying the detail limit, independently of the global request list.</summary>
+    public RequestEvidence ReadSightings(string server, string database, string hash, DateTimeOffset from, DateTimeOffset to, bool mask)
+    {
+        lock (_sync)
+        {
+            var start = Math.Max(from.ToUnixTimeMilliseconds(), Now - (long)Retention.TotalMilliseconds);
+            var end = Math.Min(to.ToUnixTimeMilliseconds(), Now);
+            if (!File.Exists(path) || start >= end || string.IsNullOrEmpty(hash)) return new([], false);
+            using var db = Open();
+            var rows = db.Query<RequestRow>("""
+                SELECT first AS First, last AS Last, session AS Session, db AS Db, app AS App, login AS Login,
+                    elapsed AS Elapsed, blocker AS Blocker, waits AS Waits, sql AS Sql, masked AS Masked, IFNULL(hashes, '') AS Hashes
+                FROM requests WHERE server = @server AND (db IS NULL OR db = @database COLLATE NOCASE)
+                    AND last >= @start AND first <= @end
+                    AND instr(', ' || lower(IFNULL(hashes, '')) || ', ', ', ' || lower(@hash) || ', ') > 0
+                ORDER BY last DESC, elapsed DESC LIMIT @limit
+                """, new { server, database, hash, start, end, limit = RowLimit + 1 }).ToList();
+            return new(rows.Take(RowLimit).Select(r => new RecordedRequest(Time(r.First), Time(r.Last), (int)r.Session,
+                r.Db, r.App, r.Login, r.Elapsed, (int?)r.Blocker, r.Waits,
+                mask && r.Masked == 0 ? SqlTextMasker.Mask(r.Sql) : r.Sql, r.Hashes)).ToArray(), rows.Count > RowLimit);
         }
     }
 

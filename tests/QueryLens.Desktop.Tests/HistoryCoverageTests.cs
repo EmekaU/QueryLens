@@ -18,6 +18,22 @@ public sealed class HistoryCoverageTests
     }
 
     [Fact]
+    public void A_recording_that_stops_just_short_of_now_still_covers_the_range()
+    {
+        var start = DateTimeOffset.UtcNow.AddHours(-1);
+        Assert.True(HistoryCoverage.CoversRange([new(start.AddSeconds(40), start.AddHours(1).AddSeconds(-65))], start, start.AddHours(1)));
+        Assert.False(HistoryCoverage.CoversRange([new(start.AddMinutes(5), start.AddHours(1))], start, start.AddHours(1)));
+    }
+
+    [Fact]
+    public void A_range_of_a_few_minutes_with_nothing_recorded_is_not_covered()
+    {
+        var start = DateTimeOffset.UtcNow.AddHours(-1);
+        Assert.False(HistoryCoverage.CoversRange([], start, start.AddMinutes(3)));
+        Assert.True(HistoryCoverage.CoversRange([new(start, start.AddMinutes(3))], start, start.AddMinutes(3)));
+    }
+
+    [Fact]
     public async Task Partial_live_recording_does_not_prevent_Query_Store_supplementation()
     {
         var folder = Directory.CreateTempSubdirectory("ql-coverage");

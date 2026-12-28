@@ -68,6 +68,11 @@ public sealed record SessionRow(ActiveSession Source)
     public string Reads => Source.Reads.ToString("N0");
     public string Elapsed => Source.ElapsedMilliseconds is { } ms ? Display.Duration(ms) : "Idle";
     public string Cpu => Display.Duration(Source.CpuMilliseconds);
+    // Columns show formatted text, so they sort by these instead.
+    public long? ElapsedValue => Source.ElapsedMilliseconds;
+    public long CpuValue => Source.CpuMilliseconds;
+    public long ReadsValue => Source.Reads;
+    public int? BlockerValue => Source.BlockingSessionId;
     public string Blocker => Source.BlockingSessionId?.ToString(CultureInfo.InvariantCulture) ?? "—";
     public bool IsBlocked => Source.BlockingSessionId is not (null or 0);
     public bool NeedsAttention => Source.Reason is SlowReason.Lock or SlowReason.MemoryGrant or SlowReason.WaitingForCpu || Source.OpenTransactionCount > 0;
@@ -129,6 +134,10 @@ public sealed record TableRow(TableSize Source)
     public string Reserved => Display.Bytes(Source.ReservedBytes);
     public string Data => Display.Bytes(Source.DataBytes);
     public string Indexes => Display.Bytes(Source.IndexBytes);
+    // Columns show formatted text, so they sort by these instead.
+    public long ReservedValue => Source.ReservedBytes;
+    public long DataValue => Source.DataBytes;
+    public long IndexesValue => Source.IndexBytes;
 }
 public sealed record FileRow(DatabaseFile Source)
 {
@@ -136,6 +145,9 @@ public sealed record FileRow(DatabaseFile Source)
     public string Type => Source.Type;
     public string Size => Display.Bytes(Source.SizeBytes);
     public string Used => Display.Bytes(Source.UsedBytes);
+    // Columns show formatted text, so they sort by these instead.
+    public long SizeValue => Source.SizeBytes;
+    public long? UsedValue => Source.UsedBytes;
 }
 public sealed record IndexRow(MissingIndex Source, int Rank, string Overlap)
 {
@@ -195,6 +207,10 @@ public sealed record RequestRow(RecordedRequest Source, string Flag = "")
 {
     public string Seen => $"{Source.FirstSeen.ToLocalTime():MM-dd HH:mm:ss} – {Source.LastSeen.ToLocalTime():HH:mm:ss}";
     public int Session => Source.SessionId;
+    // Columns show formatted text, so they sort by these instead.
+    public DateTimeOffset SeenValue => Source.FirstSeen;
+    public long? ElapsedValue => Source.LongestElapsedMilliseconds;
+    public int? BlockerValue => Source.BlockedBy;
     public string Database => Source.DatabaseName ?? "—";
     public string Application => Source.Application ?? "—";
     public string Elapsed => Source.LongestElapsedMilliseconds is { } ms ? Display.Duration(ms) : "—";

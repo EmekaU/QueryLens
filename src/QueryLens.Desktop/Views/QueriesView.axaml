@@ -3,19 +3,18 @@
              x:Class="QueryLens.Desktop.Views.QueriesView" x:DataType="vm:QueriesViewModel">
     <Grid RowDefinitions="Auto,Auto,*">
         <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasRange}" Margin="0,0,0,6">
-            <TextBox Text="{Binding SearchText}" PlaceholderText="Filter by database, hash, wait or SQL…" AutomationProperties.Name="Filter queries" />
+            <TextBox IsVisible="{Binding ShowsQueries}" Text="{Binding SearchText}" PlaceholderText="Filter by database, hash, wait or SQL…" AutomationProperties.Name="Filter queries" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding Ranges}" SelectedIndex="{Binding RangeIndex}" Width="180" Margin="12,0,0,0" AutomationProperties.Name="Time range" />
         </Grid>
         <StackPanel Grid.Row="1" IsVisible="{Binding HasRange}" Spacing="6" Margin="0,0,0,6">
             <views:RangePicker FromDate="{Binding FromDate}" FromTime="{Binding FromTime}" ToDate="{Binding ToDate}" ToTime="{Binding ToTime}" IsVisible="{Binding IsCustomRange}" />
-            <TextBlock Text="{Binding Notice}" Classes="muted" TextWrapping="Wrap" />
-            <Border Classes="notice" IsVisible="{Binding HasGaps}"><TextBlock Text="{Binding GapNotice}" TextWrapping="Wrap" FontSize="12" /></Border>
+            <TextBlock Text="{Binding Notice}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowsQueries}" />
+            <Border Classes="notice" IsVisible="{Binding ShowsGaps}"><TextBlock Text="{Binding GapNotice}" TextWrapping="Wrap" FontSize="12" /></Border>
         </StackPanel>
         <TabControl Grid.Row="2" SelectedIndex="{Binding TabIndex}">
             <TabItem Header="Queries">
                 <Grid RowDefinitions="Auto,3*,Auto,2*" Margin="0,6,0,0">
                     <WrapPanel>
-                        <ComboBox ItemsSource="{Binding Rankings}" SelectedIndex="{Binding RankingIndex}" Width="180" Margin="0,0,12,6" AutomationProperties.Name="Rank queries by" />
                         <CheckBox Content="Flagged only" IsChecked="{Binding FlaggedOnly}" Margin="0,0,0,6" />
                     </WrapPanel>
                     <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" MinHeight="120">
@@ -28,17 +27,17 @@
                             <DataGridTextColumn Binding="{ReflectionBinding Calls, StringFormat='{}{0:N0}'}" Width="100">
                                 <DataGridTextColumn.Header><TextBlock Text="Executions" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.Executions}" /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Binding="{ReflectionBinding Cpu}" Width="95">
+                            <DataGridTextColumn Binding="{ReflectionBinding Cpu}" SortMemberPath="CpuMilliseconds" Width="95">
                                 <DataGridTextColumn.Header><TextBlock Text="Total CPU" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.TotalCpu}" /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Total elapsed" Binding="{ReflectionBinding Elapsed}" Width="105" />
-                            <DataGridTextColumn Binding="{ReflectionBinding Average}" Width="100">
+                            <DataGridTextColumn Header="Total elapsed" Binding="{ReflectionBinding Elapsed}" SortMemberPath="ElapsedMilliseconds" Width="105" />
+                            <DataGridTextColumn Binding="{ReflectionBinding Average}" SortMemberPath="AverageElapsed" Width="100">
                                 <DataGridTextColumn.Header><TextBlock Text="Avg elapsed" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.AverageElapsed}" /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Binding="{ReflectionBinding Reads}" Width="100">
+                            <DataGridTextColumn Binding="{ReflectionBinding Reads}" SortMemberPath="PageReads" Width="100">
                                 <DataGridTextColumn.Header><TextBlock Text="Page reads" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.PageReads}" /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Binding="{ReflectionBinding Memory}" Width="105">
+                            <DataGridTextColumn Binding="{ReflectionBinding Memory}" SortMemberPath="MemoryBytes" Width="105">
                                 <DataGridTextColumn.Header><TextBlock Text="Memory used" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.MemoryUsed}" /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
                         </DataGrid.Columns>
@@ -56,11 +55,11 @@
                                         <TextBlock Text="{Binding SightingSummary}" Classes="muted" TextWrapping="Wrap" Margin="10,0,10,6" />
                                         <DataGrid Grid.Row="1" ItemsSource="{Binding Sightings}">
                                             <DataGrid.Columns>
-                            <DataGridTextColumn Header="Seen" Binding="{ReflectionBinding Seen}" Width="200" />
+                            <DataGridTextColumn Header="Seen" Binding="{ReflectionBinding Seen}" SortMemberPath="SeenValue" Width="200" />
                             <DataGridTextColumn Header="Session" Binding="{ReflectionBinding Session}" Width="80" />
                             <DataGridTextColumn Header="Application" Binding="{ReflectionBinding Application}" Width="*" />
-                            <DataGridTextColumn Header="Longest" Binding="{ReflectionBinding Elapsed}" Width="95" />
-                            <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" Width="100" />
+                            <DataGridTextColumn Header="Longest" Binding="{ReflectionBinding Elapsed}" SortMemberPath="ElapsedValue" Width="95" />
+                            <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" SortMemberPath="BlockerValue" Width="100" />
                             <DataGridTextColumn Header="Waits" Binding="{ReflectionBinding Waits}" Width="*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
@@ -83,18 +82,18 @@
                     </Border>
                 </Grid>
             </TabItem>
-            <TabItem Header="What ran">
+            <TabItem Header="Request history">
                 <Grid RowDefinitions="Auto,*,Auto" Margin="0,6,0,0">
                     <CheckBox Content="Blocked only" IsChecked="{Binding BlockedOnly}" Margin="0,0,0,6" />
                     <DataGrid Grid.Row="1" ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}" MinHeight="200">
                     <DataGrid.Columns>
-                            <DataGridTextColumn Header="Seen" Binding="{ReflectionBinding Seen}" Width="200" />
+                            <DataGridTextColumn Header="Seen" Binding="{ReflectionBinding Seen}" SortMemberPath="SeenValue" Width="200" />
                             <DataGridTextColumn Header="Session" Binding="{ReflectionBinding Session}" Width="90" />
                             <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="120" />
                             <DataGridTextColumn Header="Flag" Binding="{ReflectionBinding Flag}" Width="100" />
                             <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" />
-                            <DataGridTextColumn Header="Longest" Binding="{ReflectionBinding Elapsed}" Width="95" />
-                            <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" Width="105" />
+                            <DataGridTextColumn Header="Longest" Binding="{ReflectionBinding Elapsed}" SortMemberPath="ElapsedValue" Width="95" />
+                            <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" SortMemberPath="BlockerValue" Width="105" />
                             <DataGridTextColumn Header="Waits" Binding="{ReflectionBinding Waits}" Width="150" />
                     </DataGrid.Columns>
                 </DataGrid>
@@ -109,7 +108,7 @@
                     <DataGrid.Columns>
                             <DataGridTextColumn Header="Wait type" Binding="{ReflectionBinding Name}" Width="280" />
                             <DataGridTextColumn Header="What it means" Binding="{ReflectionBinding Meaning}" Width="*" />
-                            <DataGridTextColumn Binding="{ReflectionBinding Duration}" Width="160">
+                            <DataGridTextColumn Binding="{ReflectionBinding Duration}" SortMemberPath="Milliseconds" Width="160">
                                 <DataGridTextColumn.Header><TextBlock Text="Total waited ⓘ" Background="Transparent" ToolTip.Tip="Totals for the whole server over this time range, counting only while QueryLens was profiling. Many tasks can wait at once, so a total can be longer than the range itself." /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn Binding="{ReflectionBinding Tasks, StringFormat='{}{0:N0}'}" Width="120">
@@ -138,28 +137,28 @@
                         <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="90" />
                         <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" MinWidth="140" />
                         <DataGridTextColumn Header="Result" Binding="{ReflectionBinding State}" Width="100" />
-                        <DataGridTextColumn Binding="{ReflectionBinding RunsBefore}" Width="90">
+                        <DataGridTextColumn Binding="{ReflectionBinding RunsBefore}" SortMemberPath="RunsBeforeValue" Width="90">
                             <DataGridTextColumn.Header><TextBlock Text="Runs before" Background="Transparent" ToolTip.Tip="Executions counted up to the baseline, since the plan was cached." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding RunsSince}" Width="85">
+                        <DataGridTextColumn Binding="{ReflectionBinding RunsSince}" SortMemberPath="RunsSinceValue" Width="85">
                             <DataGridTextColumn.Header><TextBlock Text="Runs since" Background="Transparent" ToolTip.Tip="Executions since the baseline." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding ReadsBefore}" Width="95">
+                        <DataGridTextColumn Binding="{ReflectionBinding ReadsBefore}" SortMemberPath="ReadsBeforeValue" Width="95">
                             <DataGridTextColumn.Header><TextBlock Text="Reads before" Background="Transparent" ToolTip.Tip="Average 8 KB pages read per execution, up to the baseline." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding ReadsSince}" Width="90">
+                        <DataGridTextColumn Binding="{ReflectionBinding ReadsSince}" SortMemberPath="ReadsSinceValue" Width="90">
                             <DataGridTextColumn.Header><TextBlock Text="Reads since" Background="Transparent" ToolTip.Tip="Average 8 KB pages read per execution since the baseline." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding ReadsChange}" Width="100">
+                        <DataGridTextColumn Binding="{ReflectionBinding ReadsChange}" SortMemberPath="ReadsChangeValue" Width="100">
                             <DataGridTextColumn.Header><TextBlock Text="Reads change" Background="Transparent" ToolTip.Tip="Change in reads per run. Negative is better." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding TimeBefore}" Width="90">
+                        <DataGridTextColumn Binding="{ReflectionBinding TimeBefore}" SortMemberPath="TimeBeforeValue" Width="90">
                             <DataGridTextColumn.Header><TextBlock Text="Time before" Background="Transparent" ToolTip.Tip="Average elapsed time per execution, up to the baseline." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding TimeSince}" Width="85">
+                        <DataGridTextColumn Binding="{ReflectionBinding TimeSince}" SortMemberPath="TimeSinceValue" Width="85">
                             <DataGridTextColumn.Header><TextBlock Text="Time since" Background="Transparent" ToolTip.Tip="Average elapsed time per execution since the baseline." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding TimeChange}" Width="95">
+                        <DataGridTextColumn Binding="{ReflectionBinding TimeChange}" SortMemberPath="TimeChangeValue" Width="95">
                             <DataGridTextColumn.Header><TextBlock Text="Time change" Background="Transparent" ToolTip.Tip="Change in time per run. Negative is better. Time also moves with load and blocking, so reads are the steadier sign." /></DataGridTextColumn.Header>
                         </DataGridTextColumn>
                     </DataGrid.Columns>

@@ -23,6 +23,7 @@ internal sealed class FakeSession : IDiagnosticsSession
     public IReadOnlyList<QueryCounter> Counters = [];
     public (DateTimeOffset From, DateTimeOffset To) HistoryRange;
     public bool FailLive;
+    public bool FailDeadlocks, FailWorkload;
     public TaskCompletionSource? Hold;
     public ConnectionOverview Overview => new(new ServerInfo("16.0.1", "Test"), Permission,
         new ServerHardware(4, 4, 2L * 1024 * 1024 * 1024), TimeSpan.FromHours(2), "READ_WRITE", Permission ? "" : "Limited permission");
@@ -42,10 +43,15 @@ internal sealed class FakeSession : IDiagnosticsSession
             [new WaitStat("PAGEIOLATCH_SH", LiveCalls * 2, LiveCalls * 10, 10, 0, false)], false);
     }
     public DeadlockList DeadlockData = new([], 0);
-    public Task<DeadlockList> GetDeadlocksAsync(CancellationToken token) => Task.FromResult(DeadlockData);
+    public Task<DeadlockList> GetDeadlocksAsync(CancellationToken token, DateTime? fromUtc = null, DateTime? toUtc = null) =>
+        FailDeadlocks ? throw new IOException("test deadlock failure") : Task.FromResult(DeadlockData with
+        {
+            Items = DeadlockData.Items.Where(d => !(d.OccurredUtc < fromUtc) && !(d.OccurredUtc > toUtc)).ToArray()
+        });
     public Task<WorkloadSnapshot> GetWorkloadAsync(bool force, CancellationToken token)
     {
         WorkloadCalls++;
+        if (FailWorkload) throw new IOException("test workload failure");
         return Task.FromResult(new WorkloadSnapshot(DateTimeOffset.UtcNow, [SampleQuery()]));
     }
     public Task<StorageSnapshot> GetStorageAsync(bool force, CancellationToken token)

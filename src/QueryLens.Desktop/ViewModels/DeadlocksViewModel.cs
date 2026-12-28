@@ -66,6 +66,8 @@ public sealed partial class DeadlocksViewModel(Workspace workspace) : PageViewMo
     public Task DeadlockLoad { get; private set; } = Task.CompletedTask;
     public bool HasSelected => Selected is not null;
     public override bool IsOnDemand => true;
+    /// <summary>The times to show, where null means no bound. Gives nothing while the chosen range isn't usable.</summary>
+    public Func<(DateTime? FromUtc, DateTime? ToUtc)?> Range { get; set; } = () => (null, null);
     public override bool CanRefresh => Workspace.CanRun && Workspace.CanMonitor;
     /// <summary>A new read finished.</summary>
     public event Action? Loaded;
@@ -89,6 +91,12 @@ public sealed partial class DeadlocksViewModel(Workspace workspace) : PageViewMo
             return Task.CompletedTask;
         }
         if (!force && DateTimeOffset.UtcNow - _readAt < FreshFor) return DeadlockLoad;
+        if (Range() is not { } range)
+        {
+            Clear();
+            Notice = "Pick both dates and times, with From earlier than To.";
+            return Task.CompletedTask;
+        }
         _readAt = DateTimeOffset.UtcNow;
         var load = ++_load;
         return DeadlockLoad = Workspace.RunAsync(async (session, token) =>
@@ -96,7 +104,15 @@ public sealed partial class DeadlocksViewModel(Workspace workspace) : PageViewMo
             if (load != _load) return;
             var revision = Workspace.Revision;
             Notice = "Reading what SQL Server recorded…";
-            var list = await session.GetDeadlocksAsync(token);
+            DeadlockList list;
+            try { list = await session.GetDeadlocksAsync(token, range.FromUtc, range.ToUtc); }
+            catch (Exception) when (!token.IsCancellationRequested && load == _load)
+            {
+                // Not fresh: the next look tries again.
+                _readAt = DateTimeOffset.MinValue;
+                Notice = "Deadlocks could not be read.";
+                throw;
+            }
             if (load != _load) return;
             var server = Workspace.Server;
             var saved = Workspace.History is { } history ? await Task.Run(() =>
@@ -110,7 +126,7 @@ public sealed partial class DeadlocksViewModel(Workspace workspace) : PageViewMo
             var selected = Selected?.Source.OccurredUtc;
             Rows = list.Items.Select(d => new DeadlockRow(d)).ToArray();
             Selected = Rows.FirstOrDefault(d => d.Source.OccurredUtc == selected);
-            var found = Rows.Count == 0 ? "No deadlocks are in SQL Server's system_health files."
+            var found = Rows.Count == 0 ? "SQL Server's system_health files have no deadlocks in this time range."
                 : $"{Rows.Count} most recent, newest first · read {DateTime.Now:HH:mm:ss} from SQL Server's system_health session. Old ones drop off as its files roll over.";
             Notice = list.Unreadable == 0 ? found : $"{found} {list.Unreadable} could not be read.";
             Loaded?.Invoke();
@@ -122,7 +138,9 @@ public sealed partial class DeadlocksViewModel(Workspace workspace) : PageViewMo
     {
         bool Same(string? db, string other) => other.Equals(hash, StringComparison.OrdinalIgnoreCase)
             && (string.IsNullOrEmpty(db) || db.Equals(database, StringComparison.OrdinalIgnoreCase));
-        return Rows.Where(r => r.Source.Processes.Any(p => p.QueryHashes.Any(h => Same(p.DatabaseName, h)))
+        if (Range() is not { } range) return [];
+        return Rows.Where(r => !(r.Source.OccurredUtc < range.FromUtc) && !(r.Source.OccurredUtc > range.ToUtc))
+            .Where(r => r.Source.Processes.Any(p => p.QueryHashes.Any(h => Same(p.DatabaseName, h)))
                 // Kept from an earlier look, for plans that have since left the cache.
                 || _saved.Any(l => Math.Abs((l.OccurredUtc - DateTime.SpecifyKind(r.Source.OccurredUtc, DateTimeKind.Utc)).TotalMilliseconds) < 1
                     && Same(l.DatabaseName, l.QueryHash)))

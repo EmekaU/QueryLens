@@ -76,12 +76,13 @@ public sealed class ActivityQueries
         _adapter.QueryAsync<TempDbUsage>(
             SqlScripts.Load("Activity.TempDbUsage"), cancellationToken: cancellationToken);
 
-    /// <summary>The latest deadlocks SQL Server recorded by itself. Requires permission to view server state.</summary>
-    public async Task<DeadlockList> GetDeadlocksAsync(CancellationToken cancellationToken = default, int top = 50)
+    /// <summary>The latest deadlocks SQL Server recorded by itself, optionally between two UTC times. Requires permission to view server state.</summary>
+    public async Task<DeadlockList> GetDeadlocksAsync(CancellationToken cancellationToken = default, int top = 50,
+        DateTime? fromUtc = null, DateTime? toUtc = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(top);
         var rows = await _adapter
-            .QueryAsync<DeadlockRow>(SqlScripts.Load("Activity.Deadlocks"), new { Top = top }, cancellationToken)
+            .QueryAsync<DeadlockRow>(SqlScripts.Load("Activity.Deadlocks"), new { Top = top, From = fromUtc, To = toUtc }, cancellationToken)
             .ConfigureAwait(false);
         var mask = MaskSqlText;
         var items = rows

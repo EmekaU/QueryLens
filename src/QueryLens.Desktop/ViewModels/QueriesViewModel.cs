@@ -23,10 +23,15 @@ public sealed partial class QueriesViewModel : PageViewModel
     private string _database = "";
     private DateTimeOffset _loadedAt;
     private int _load;
+    private int _detailLoad;
+    private DateTimeOffset _evidenceFrom, _evidenceTo;
+    private int _evidence;
+    private (string Server, string Database, string Hash, int Evidence, int Revision)? _detailKey;
+    private (string Server, string Database, string Hash)? _sightingsFor;
+    public Task DetailLoad { get; private set; } = Task.CompletedTask;
 
     [ObservableProperty] private int _tabIndex;
     [ObservableProperty] private int _rangeIndex;
-    [ObservableProperty] private int _rankingIndex;
     // The pickers hand over date and time separately, in this computer's time zone.
     [ObservableProperty] private DateTime? _fromDate;
     [ObservableProperty] private TimeSpan? _fromTime;
@@ -55,7 +60,7 @@ public sealed partial class QueriesViewModel : PageViewModel
 
     public QueriesViewModel(Workspace workspace, BaselineStore baselines) : base(workspace)
     {
-        Deadlocks = new(workspace);
+        Deadlocks = new(workspace) { Range = DeadlockRange };
         Compare = new(workspace, baselines);
         Deadlocks.Loaded += ShowRows;
     }
@@ -63,7 +68,6 @@ public sealed partial class QueriesViewModel : PageViewModel
     public DeadlocksViewModel Deadlocks { get; }
     public CompareViewModel Compare { get; }
     public string[] Ranges { get; } = ["Everything cached", "Last 15 minutes", "Last hour", "Last 6 hours", "Last 24 hours", "Last 7 days", "Custom"];
-    public string[] Rankings { get; } = ["Total CPU", "Total elapsed", "Average CPU", "Average elapsed", "Executions", "Page reads", "Memory used"];
     /// <summary>The latest read, so callers can wait for it.</summary>
     public Task Load { get; private set; } = Task.CompletedTask;
 
@@ -81,8 +85,10 @@ public sealed partial class QueriesViewModel : PageViewModel
         _ => Workspace.CanRun
     };
     public bool IsCustomRange => RangeIndex == CustomRange;
-    public bool HasRange => !IsOnDemand;
+    public bool HasRange => TabIndex != CompareTab;
+    public bool ShowsQueries => !IsOnDemand;
     public bool HasGaps => GapNotice.Length > 0;
+    public bool ShowsGaps => HasGaps && ShowsQueries;
     public bool HasSelected => Selected is not null;
     public bool HasSelectedRequest => SelectedRequest is not null;
     public bool NoRows => Rows.Count == 0 && !Workspace.IsBusy;
@@ -124,7 +130,10 @@ public sealed partial class QueriesViewModel : PageViewModel
     public override void Tick()
     {
         // A range that ends now keeps moving. Query Store is only read when asked.
-        if (!IsOnDemand && RangeIndex is > EverythingCached and < SevenDays && _source == Source.Recorded) Reload(false);
+        if (IsOnDemand) return;
+        if (RangeIndex is > EverythingCached and < SevenDays && _source == Source.Recorded) Reload(false);
+        // New deadlocks belong in the flags too. This reads at most once a minute.
+        _ = Deadlocks.RefreshAsync(false);
     }
 
     public override void Clear()
@@ -148,11 +157,10 @@ public sealed partial class QueriesViewModel : PageViewModel
         Raise(nameof(NoRows));
     }
 
-    /// <summary>The last hour, on the given tab, ranked by CPU.</summary>
+    /// <summary>The last hour, on the given tab.</summary>
     public void ShowLastHour(int tab)
     {
         RangeIndex = 2;
-        RankingIndex = 0;
         FlaggedOnly = BlockedOnly = false;
         TabIndex = tab;
     }
@@ -166,15 +174,33 @@ public sealed partial class QueriesViewModel : PageViewModel
         TabIndex = RanTab;
     }
 
+    private bool TryRange(out DateTimeOffset from, out DateTimeOffset to)
+    {
+        var now = DateTimeOffset.Now;
+        (from, to) = (now - HistoryStore.Retention, now);
+        if (IsCustomRange) return TryCombine(out from, out to);
+        if (RangeIndex != EverythingCached)
+            from = now.AddMinutes(RangeIndex switch { 1 => -15, 2 => -60, 3 => -360, 4 => -1440, _ => -10080 });
+        return true;
+    }
+
+    // Deadlocks come from SQL Server's own files, so "Everything cached" means all that are still there.
+    private (DateTime?, DateTime?)? DeadlockRange() => RangeIndex == EverythingCached ? (null, null)
+        : !TryRange(out var from, out var to) ? null
+        : (from.UtcDateTime, IsCustomRange ? to.UtcDateTime : null);
+
+    private void RangeChanged()
+    {
+        // What was read for the old range no longer applies.
+        Deadlocks.Clear();
+        ShowTab();
+    }
+
     private void Reload(bool force)
     {
         if (!IsVisible || IsOnDemand) return;
         var now = DateTimeOffset.Now;
-        DateTimeOffset from, to = now;
-        if (RangeIndex == EverythingCached) from = now - HistoryStore.Retention;
-        else if (!IsCustomRange)
-            from = now.AddMinutes(RangeIndex switch { 1 => -15, 2 => -60, 3 => -360, 4 => -1440, _ => -10080 });
-        else if (!TryCombine(out from, out to))
+        if (!TryRange(out var from, out var to))
         {
             ClearRows();
             Notice = "Pick both dates and times, with From earlier than To.";
@@ -206,7 +232,7 @@ public sealed partial class QueriesViewModel : PageViewModel
             var queryStore = Workspace.Overview?.QueryStoreState is "READ_ONLY" or "READ_WRITE";
             var older = from < now - HistoryStore.Retention - TimeSpan.FromMinutes(1);
             var source = range == EverythingCached ? Source.Cache
-                : queryStore && !HistoryCoverage.Covers(report?.CounterCoverage ?? [], from, to) ? Source.QueryStore
+                : queryStore && !HistoryCoverage.CoversRange(report?.CounterCoverage ?? [], from, to) ? Source.QueryStore
                 : Source.Recorded;
 
             IReadOnlyList<QueryListRow> rows;
@@ -218,7 +244,7 @@ public sealed partial class QueriesViewModel : PageViewModel
                 {
                     var workload = await session.GetWorkloadAsync(force, token);
                     rows = workload.Queries.Select(q => QueryListRow.Cached(new QueryRow(q))).ToArray();
-                    notice = "Everything SQL Server still has cached, server-wide. Totals cover surviving plans, not a fixed time. What ran and waits show the last 24 hours of recording.";
+                    notice = "Everything SQL Server still has cached, server-wide. Totals cover surviving plans, not a fixed time. Request history and server waits show the last 24 hours of recording.";
                     Workspace.SampleStatus = $"Captured {workload.CapturedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} (local) · 30s cache";
                 }
             }
@@ -262,12 +288,15 @@ public sealed partial class QueriesViewModel : PageViewModel
             if (load != _load || revision != Workspace.Revision) return;
             _source = source;
             _report = report;
+            (_evidenceFrom, _evidenceTo, _evidence) = (from, to, load);
             _all = rows;
             Notice = unreadable ? notice + " The saved history could not be read. Check the local log." : notice;
             GapNotice = source == Source.Cache ? "" :
                 (report is null ? "No local request, blocking or pattern coverage is available for this range." : DescribeGaps(report));
-            if (source != Source.Cache && !HistoryCoverage.Covers(report?.CounterCoverage ?? [], from, to))
-                GapNotice += (GapNotice.Length == 0 ? "" : "\n") + "Local counter coverage is incomplete. Query Store can supplement only the connected database; other databases and local-only evidence may have gaps.";
+            if (source != Source.Cache && !HistoryCoverage.CoversRange(report?.CounterCoverage ?? [], from, to))
+                GapNotice += (GapNotice.Length == 0 ? "" : "\n") + (source == Source.QueryStore
+                    ? "Local counter coverage is incomplete. Query Store can supplement only the connected database; other databases and local-only evidence may have gaps."
+                    : "Local counter coverage is incomplete, so some work in this range is not in these totals.");
             ShowRows();
         });
     }
@@ -321,16 +350,8 @@ public sealed partial class QueriesViewModel : PageViewModel
             HasDeadlock = r.Hash.Length > 0 && Deadlocks.Involving(r.Database, r.Hash).Count > 0
         });
         var shown = flagged.Where(r => (!FlaggedOnly || r.Flag.Length > 0) && Search.Matches(search, r.Database, r.Hash, r.Sql));
-        var ranked = (RankingIndex switch
-        {
-            1 => shown.OrderByDescending(r => r.ElapsedMilliseconds),
-            2 => shown.OrderByDescending(r => r.AverageCpu),
-            3 => shown.OrderByDescending(r => r.AverageElapsed),
-            4 => shown.OrderByDescending(r => r.Calls),
-            5 => shown.OrderByDescending(r => r.PageReads),
-            6 => shown.OrderByDescending(r => r.MemoryBytes ?? 0),
-            _ => shown.OrderByDescending(r => r.CpuMilliseconds)
-        }).ToArray();
+        // Busiest first; clicking a column header sorts by anything else.
+        var ranked = shown.OrderByDescending(r => r.CpuMilliseconds).ToArray();
         if (!ranked.SequenceEqual(Rows))
         {
             var selected = Selected;
@@ -373,6 +394,7 @@ public sealed partial class QueriesViewModel : PageViewModel
         var row = Selected;
         if (row is null)
         {
+            _detailLoad++; _detailKey = null; _sightingsFor = null;
             Sightings = []; DeadlockText = PatternText = null;
             SightingSummary = DeadlockSummary = PatternSummary = "";
             (WaitsHeader, DeadlocksHeader, PatternsHeader) = ("Batch waits & blocking", "Deadlocks", "Patterns");
@@ -380,23 +402,18 @@ public sealed partial class QueriesViewModel : PageViewModel
         }
         var matchable = row.Hash.Length > 0;
 
-        var sightings = !matchable ? [] : (_report?.Requests ?? [])
-            .Where(r => Hashes(r).Contains(row.Hash, StringComparer.OrdinalIgnoreCase)
-                && (r.DatabaseName is null || r.DatabaseName.Equals(row.Database, StringComparison.OrdinalIgnoreCase)))
-            .Select(r => new RequestRow(r)).ToArray();
-        if (!sightings.SequenceEqual(Sightings)) Sightings = sightings;
-        var blocked = sightings.Count(s => s.Source.BlockedBy is not null);
-        var waited = sightings.Count(s => s.Source.Waits.Length > 0);
-        WaitsHeader = blocked > 0 ? $"Batch waits & blocking ({blocked})" : "Batch waits & blocking";
-        SightingSummary = sightings.Length == 0
-            ? "No matching recorded batch in this view. Short runs can be missed between samples."
-            : $"Batch-level evidence only: {sightings.Length:N0} matching batches · {waited:N0} had waits · {blocked:N0} had blocking. These waits and blockers may belong to another statement in the same request, not this query. Elapsed time is for the whole request.";
+        var key = (Workspace.Server, row.Database, row.Hash, _evidence, Workspace.Revision);
+        if (_detailKey != key)
+        {
+            _detailKey = key;
+            DetailLoad = LoadSightingsAsync(row, ++_detailLoad);
+        }
 
         var deadlocks = matchable ? Deadlocks.Involving(row.Database, row.Hash) : [];
         DeadlocksHeader = deadlocks.Count > 0 ? $"Deadlocks ({deadlocks.Count})" : "Deadlocks";
         DeadlockSummary = deadlocks.Count > 0
-            ? (deadlocks.Count > 5 ? "Showing the 5 newest. " : "") + "A deadlock is linked to a query while its plan is still cached, so older ones may be missing. All of them are on the Deadlocks tab."
-            : "No deadlock is linked to this query. The Deadlocks tab lists every one SQL Server recorded.";
+            ? (deadlocks.Count > 5 ? "Showing the 5 newest. " : "") + "A deadlock is linked to a query while its plan is still cached, so older ones may be missing. The Deadlocks tab lists the rest for this time range."
+            : "No deadlock is linked to this query. The Deadlocks tab lists those SQL Server recorded in this time range.";
         DeadlockText = deadlocks.Count == 0 ? null
             : string.Join("\n\n\n", deadlocks.Take(5).Select(d => $"-- Deadlock at {d.Time}\n{d.Details}"));
 
@@ -417,7 +434,51 @@ public sealed partial class QueriesViewModel : PageViewModel
         if (row.IsChatty) found.Add("Chatty: quick each time but run very often.");
         PatternsHeader = row.IsRepeated ? "Patterns (N+1?)" : row.IsChatty ? "Patterns (chatty)" : "Patterns";
         PatternSummary = found.Count == 0 ? "No N+1 or chatty pattern in what was recorded for this range." : string.Join('\n', found);
+        if (_report?.PatternsLimited == true) PatternSummary += "\nThis range holds a lot of activity, so only the newest part was searched for N+1.";
         PatternText = texts.Count == 0 ? null : string.Join("\n\n\n", texts);
+    }
+
+    private async Task LoadSightingsAsync(QueryListRow row, int load)
+    {
+        var shown = (Workspace.Server, row.Database, row.Hash);
+        if (_sightingsFor != shown)
+        {
+            _sightingsFor = shown;
+            Sightings = [];
+            WaitsHeader = "Batch waits & blocking";
+            SightingSummary = "Loading recorded batch context…";
+        }
+        if (Workspace.History is not { } history || row.Hash.Length == 0)
+        {
+            SightingSummary = "Local batch evidence is unavailable, or this query has no usable fingerprint.";
+            return;
+        }
+        var revision = Workspace.Revision;
+        var server = Workspace.Server;
+        var from = _evidenceFrom; var to = _evidenceTo;
+        var mask = Workspace.Settings.MaskSql;
+        var token = Workspace.Lifetime;
+        try
+        {
+            var evidence = await Task.Run(() => history.ReadSightings(server, row.Database, row.Hash, from, to, mask), token);
+            if (token.IsCancellationRequested || load != _detailLoad || revision != Workspace.Revision) return;
+            var sightings = evidence.Requests.Select(r => new RequestRow(r)).ToArray();
+            if (!sightings.SequenceEqual(Sightings)) Sightings = sightings;
+            var blocked = Sightings.Count(s => s.Source.BlockedBy is not null);
+            var waited = Sightings.Count(s => s.Source.Waits.Length > 0);
+            WaitsHeader = blocked > 0 ? $"Batch waits & blocking ({blocked})" : "Batch waits & blocking";
+            SightingSummary = Sightings.Count == 0
+                ? "No matching recorded batch in this range. Short runs or recording gaps can hide evidence."
+                : $"Batch-level evidence only: {Sightings.Count:N0} matching batches · {waited:N0} had waits · {blocked:N0} had blocking. These waits and blockers may belong to another statement in the same request, not this query. Elapsed time is for the whole request."
+                    + (evidence.IsLimited ? " Showing the newest 500 matching batches; more exist." : "");
+        }
+        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            Workspace.Logger.LogError(e, "Reading query sightings failed");
+            if (load == _detailLoad && revision == Workspace.Revision)
+                SightingSummary = "Recorded batch evidence could not be read; this does not mean no blocking occurred.";
+        }
     }
 
     partial void OnSelectedChanged(QueryListRow? value)
@@ -426,15 +487,14 @@ public sealed partial class QueriesViewModel : PageViewModel
         ShowDetail();
     }
     partial void OnSelectedRequestChanged(RequestRow? value) => Raise(nameof(HasSelectedRequest));
-    partial void OnGapNoticeChanged(string value) => Raise(nameof(HasGaps));
+    partial void OnGapNoticeChanged(string value) => Raise(nameof(HasGaps), nameof(ShowsGaps));
     partial void OnSearchTextChanged(string value) => ShowRows();
     partial void OnFlaggedOnlyChanged(bool value) => ShowRows();
     partial void OnBlockedOnlyChanged(bool value) => ShowRows();
-    partial void OnRankingIndexChanged(int value) => ShowRows();
-    partial void OnFromDateChanged(DateTime? value) => Reload(false);
-    partial void OnFromTimeChanged(TimeSpan? value) => Reload(false);
-    partial void OnToDateChanged(DateTime? value) => Reload(false);
-    partial void OnToTimeChanged(TimeSpan? value) => Reload(false);
+    partial void OnFromDateChanged(DateTime? value) => RangeChanged();
+    partial void OnFromTimeChanged(TimeSpan? value) => RangeChanged();
+    partial void OnToDateChanged(DateTime? value) => RangeChanged();
+    partial void OnToTimeChanged(TimeSpan? value) => RangeChanged();
     partial void OnRangeIndexChanged(int value)
     {
         if (IsCustomRange && FromDate is null)
@@ -446,12 +506,12 @@ public sealed partial class QueriesViewModel : PageViewModel
         }
         Raise(nameof(IsCustomRange));
         ClearRows();
-        Reload(false);
+        RangeChanged();
     }
     partial void OnTabIndexChanged(int value)
     {
         Workspace.SampleStatus = "";
-        Raise(nameof(Description), nameof(IsOnDemand), nameof(CanRefresh), nameof(HasRange));
+        Raise(nameof(Description), nameof(IsOnDemand), nameof(CanRefresh), nameof(HasRange), nameof(ShowsQueries), nameof(ShowsGaps));
         ShowTab();
     }
 }

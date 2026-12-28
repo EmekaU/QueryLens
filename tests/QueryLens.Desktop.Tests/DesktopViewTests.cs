@@ -101,12 +101,15 @@ public sealed class DesktopViewTests
         queries.TabIndex = QueriesViewModel.QueriesTab;
         queries.RangeIndex = 2;
         await queries.Load;
+        // A new range reads its deadlocks afresh, after the queries.
+        await queries.Deadlocks.DeadlockLoad;
         Dispatcher.UIThread.RunJobs();
         Assert.True(queries.HasGaps);
         var repeated = Assert.Single(queries.Rows, r => r.IsRepeated);
         // Everything known about the query is flagged in the list and gathered below it.
         Assert.Equal("N+1? · Deadlock", repeated.Flag);
         queries.Selected = repeated;
+        await queries.DetailLoad;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, queries.Sightings.Count);
         Assert.Equal("Batch waits & blocking (1)", queries.WaitsHeader);
@@ -126,7 +129,7 @@ public sealed class DesktopViewTests
         Dispatcher.UIThread.RunJobs();
         queries.SelectedRequest = queries.Requests[0];
         Dispatcher.UIThread.RunJobs();
-        SaveFrame(window, "what-ran.png");
+        SaveFrame(window, "request-history.png");
 
         vm.PageIndex = 0;
         await vm.Overview.OverviewLoad;

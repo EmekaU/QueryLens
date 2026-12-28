@@ -18,10 +18,10 @@
                             <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" MinWidth="200" />
                             <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="120" />
                             <DataGridTextColumn Header="Application" Binding="{ReflectionBinding Application}" Width="140" />
-                            <DataGridTextColumn Header="CPU" Binding="{ReflectionBinding Cpu}" Width="80" />
-                            <DataGridTextColumn Header="Reads" Binding="{ReflectionBinding Reads}" Width="75" />
-                            <DataGridTextColumn Header="Elapsed" Binding="{ReflectionBinding Elapsed}" Width="80" />
-                            <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" Width="90" />
+                            <DataGridTextColumn Header="CPU" Binding="{ReflectionBinding Cpu}" SortMemberPath="CpuValue" Width="80" />
+                            <DataGridTextColumn Header="Reads" Binding="{ReflectionBinding Reads}" SortMemberPath="ReadsValue" Width="75" />
+                            <DataGridTextColumn Header="Elapsed" Binding="{ReflectionBinding Elapsed}" SortMemberPath="ElapsedValue" Width="80" />
+                            <DataGridTextColumn Header="Blocked by" Binding="{ReflectionBinding Blocker}" SortMemberPath="BlockerValue" Width="90" />
                             <DataGridTextColumn Header="Wait" Binding="{ReflectionBinding Wait}" Width="120" />
                         </DataGrid.Columns>
                     </DataGrid>

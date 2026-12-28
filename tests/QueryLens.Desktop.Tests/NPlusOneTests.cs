@@ -42,6 +42,20 @@ public sealed class NPlusOneTests : IDisposable
             Row(2, "list", parentRuns, parentRows, database: database), Row(2, "detail", runs, returned, microseconds)));
 
     [Fact]
+    public void Many_lists_of_the_same_size_do_not_crowd_out_the_match_or_slow_it_down()
+    {
+        var rows = new List<StatementReading>();
+        for (var reading = 1; reading <= 2; reading++)
+        {
+            rows.Add(Row(reading, "list", 1, 100));
+            rows.Add(Row(reading, "detail", 100, 100));
+            rows.AddRange(Enumerable.Range(0, 20_000).Select(i => Row(reading, $"other{i}", 1, 5_000 + i)));
+        }
+        var found = NPlusOneDetector.Find(rows, new());
+        Assert.Equal("list", Assert.Single(found, p => p.Child == "detail").Parent);
+    }
+
+    [Fact]
     public void A_lookup_returning_many_rows_still_counts() =>
         Assert.Single(Find(
             Row(1, "list", 1, 100), Row(1, "detail", 100, 50_000),
