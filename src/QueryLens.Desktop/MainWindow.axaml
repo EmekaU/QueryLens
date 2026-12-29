@@ -22,12 +22,20 @@
                         <Button Content="Refresh" Command="{Binding RefreshCommand}" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding PageDescription}" Classes="muted" VerticalAlignment="Center" Margin="12,0" />
-                    <Button Grid.Column="2" Content="Disconnect" Command="{Binding DisconnectCommand}" />
+                    <Panel Grid.Column="2">
+                        <!-- One button in one place: it swaps to Reconnect when the connection drops. -->
+                        <Button Content="Disconnect" Command="{Binding DisconnectCommand}" IsVisible="{Binding !Workspace.IsLost}" />
+                        <Button Content="{Binding ReconnectLabel}" Command="{Binding ReconnectCommand}" IsVisible="{Binding Workspace.IsLost}" Classes="accent" />
+                    </Panel>
                 </Grid>
             </Border>
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" Margin="8">
                 <Border Classes="notice" IsVisible="{Binding HasError}" Margin="0,0,0,6">
-                    <TextBlock Text="{Binding Workspace.ErrorMessage}" TextWrapping="Wrap" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Workspace.ErrorMessage}" TextWrapping="Wrap" />
+                        <!-- A way back to the connection page if the server does not return. -->
+                        <Button Content="Disconnect instead" Command="{Binding DisconnectCommand}" IsVisible="{Binding Workspace.ReconnectFailed}" HorizontalAlignment="Left" />
+                    </StackPanel>
                 </Border>
                 <Border Grid.Row="1" Classes="notice" IsVisible="{Binding HasNotice}" Margin="0,0,0,6">
                     <TextBlock Text="{Binding Workspace.Notice}" TextWrapping="Wrap" />

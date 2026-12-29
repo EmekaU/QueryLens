@@ -17,6 +17,9 @@ public sealed record IndexSnapshot(DateTimeOffset CapturedAt, IReadOnlyList<Miss
 
 public interface IDiagnosticsSession
 {
+    /// <summary>False once the connection has been dropped. Reconnect to use the session again.</summary>
+    bool IsConnected { get; }
+    Task ReconnectAsync(CancellationToken token);
     Task<ConnectionOverview> InspectAsync(CancellationToken token);
     /// <param name="maximumAge">Optional stricter freshness limit for a consumer sharing the live cache.</param>
     Task<LiveSnapshot> GetLiveAsync(bool force, CancellationToken token, TimeSpan? maximumAge = null);

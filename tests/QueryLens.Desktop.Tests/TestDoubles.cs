@@ -23,6 +23,16 @@ internal sealed class FakeSession : IDiagnosticsSession
     public IReadOnlyList<QueryCounter> Counters = [];
     public (DateTimeOffset From, DateTimeOffset To) HistoryRange;
     public bool FailLive;
+    public bool Dropped, FailReconnect;
+    public int Reconnects;
+    public bool IsConnected => !Dropped;
+    public Task ReconnectAsync(CancellationToken token)
+    {
+        Reconnects++;
+        if (FailReconnect) throw new IOException("test reconnect failure");
+        Dropped = false;
+        return Task.CompletedTask;
+    }
     public bool FailDeadlocks, FailWorkload;
     public TaskCompletionSource? Hold;
     public ConnectionOverview Overview => new(new ServerInfo("16.0.1", "Test"), Permission,

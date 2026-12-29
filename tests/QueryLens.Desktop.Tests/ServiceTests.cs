@@ -172,6 +172,7 @@ public sealed class ServiceTests
             object value = typeof(T) == typeof(bool) ? Permission : typeof(T) == typeof(DateTime) ? DateTime.UtcNow : 100L;
             return Task.FromResult((T?)value);
         }
+        public bool IsOpen => true;
         public Task ConnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task ChangeDatabaseAsync(string databaseName, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Dispose() { }

@@ -15,12 +15,16 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
     private readonly SemaphoreSlim _gate = new(1, 1);
     private DiagnosticsConnection? _connection;
     private CancellationTokenSource? _lifetime;
+    private const string LostMessage = "The connection to SQL Server was lost. Press Reconnect when the server is ready.";
     private int _pending;
     // Reads that failed and haven't succeeded since, oldest first. Another read working says nothing about them.
     private readonly List<(string Operation, string Message)> _failures = [];
 
     [ObservableProperty] private bool _isConnected;
     [ObservableProperty] private bool _isDisconnecting;
+    [ObservableProperty] private bool _isLost;
+    [ObservableProperty] private bool _isReconnecting;
+    [ObservableProperty] private bool _reconnectFailed;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _autoRefresh = true;
     [ObservableProperty] private bool _isStale;
@@ -66,7 +70,7 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
         _lifetime = new CancellationTokenSource();
         Notice = overview.Notice;
         _failures.Clear();
-        IsStale = false;
+        IsStale = IsLost = ReconnectFailed = false;
         AutoRefresh = overview.CanMonitor;
         IsConnected = true;
     }
@@ -88,7 +92,7 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
         Overview = null; Live = null;
         _failures.Clear();
         Revision++;
-        IsConnected = false; IsStale = false;
+        IsConnected = false; IsStale = false; IsLost = ReconnectFailed = false;
         Notice = ErrorMessage = "";
         SampleStatus = "No sample collected";
     }
@@ -134,6 +138,57 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
         }
     }
 
+    /// <summary>Notices a connection that dropped, including while only the history recorder was using it.</summary>
+    public void CheckConnection()
+    {
+        if (IsLost || !CanRun || _connection is null || _connection.Session.IsConnected) return;
+        Logger.LogWarning("Connection to SQL Server was lost");
+        MarkLost();
+    }
+
+    private void MarkLost()
+    {
+        IsLost = true;
+        IsStale = true;
+        AutoRefresh = false;
+        ErrorMessage = LostMessage;
+    }
+
+    /// <summary>Opens the same connection again. Returns true when it worked.</summary>
+    public async Task<bool> ReconnectAsync()
+    {
+        if (!IsLost || IsReconnecting || !CanRun || _connection is null || _lifetime is null) return false;
+        var session = _connection.Session;
+        var token = _lifetime.Token;
+        IsReconnecting = true;
+        var held = false;
+        try
+        {
+            await _gate.WaitAsync(token);
+            held = true;
+            await session.ReconnectAsync(token);
+            token.ThrowIfCancellationRequested();
+            IsLost = ReconnectFailed = false;
+            _failures.Clear();
+            ShowFailures();
+            AutoRefresh = CanMonitor;
+            return true;
+        }
+        catch (Exception) when (token.IsCancellationRequested) { return false; }
+        catch (Exception e)
+        {
+            Logger.LogError(e, "Reconnect failed");
+            ReconnectFailed = true;
+            ErrorMessage = $"Could not reconnect. {UserError.Describe(e)}";
+            return false;
+        }
+        finally
+        {
+            if (held) _gate.Release();
+            IsReconnecting = false;
+        }
+    }
+
     public Task RefreshLiveAsync(bool force)
     {
         if (!CanMonitor) return Task.CompletedTask;
@@ -159,6 +214,11 @@ public sealed partial class Workspace(ILogger logger, SettingsStore settings, Hi
     public void ReportError(Exception exception)
     {
         Logger.LogError(exception, "Dashboard operation failed");
+        if (IsConnected && _connection?.Session.IsConnected == false)
+        {
+            MarkLost();
+            return;
+        }
         ErrorMessage = UserError.Describe(exception);
         IsStale = IsConnected;
         AutoRefresh = false;
