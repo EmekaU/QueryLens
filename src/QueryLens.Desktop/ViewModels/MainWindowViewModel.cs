@@ -65,8 +65,10 @@ public partial class MainWindowViewModel : ObservableObject
     public bool ShowSettings => PageIndex == SettingsPage;
     public bool HasError => Workspace.ErrorMessage.Length > 0;
     public bool HasNotice => Workspace.Notice.Length > 0;
+    public string ReconnectLabel => Workspace.IsReconnecting ? "Reconnecting…" : "Reconnect";
     public string PauseLabel => Workspace.AutoRefresh ? "❚❚ Pause" : "▶ Resume";
     public string MonitoringLabel => PageIndex == SettingsPage ? "SETTINGS" : Page.IsOnDemand ? "ON DEMAND"
+        : Workspace.IsLost ? "CONNECTION LOST"
         : Workspace.IsStale ? "PAUSED · LAST GOOD DATA" : Workspace.AutoRefresh ? "AUTO REFRESH" : "PAUSED";
     public string SampleStatus => Page.IsOnDemand ? "" : Workspace.SampleStatus;
     public string SidebarNote => Workspace.Settings.MaskSql ? "Local workspace. No data is uploaded. SQL values are masked."
@@ -114,6 +116,8 @@ public partial class MainWindowViewModel : ObservableObject
             while (true)
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), token);
+                Workspace.CheckConnection();
+                if (Workspace.IsLost) continue;
                 // A range that ends now keeps moving, so re-read it now and then.
                 if (++sinceTick >= 30)
                 {
@@ -126,6 +130,16 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private bool CanReconnect() => Workspace.IsLost && !Workspace.IsReconnecting && !Workspace.IsDisconnecting;
+
+    [RelayCommand(CanExecute = nameof(CanReconnect))]
+    private async Task ReconnectAsync()
+    {
+        if (!await Workspace.ReconnectAsync()) return;
+        await Workspace.RefreshLiveAsync(true);
+        Page.Enter();
     }
 
     private bool CanDisconnect() => Workspace.IsConnected && !Workspace.IsDisconnecting;
@@ -209,7 +223,11 @@ public partial class MainWindowViewModel : ObservableObject
                 Connection.UpdateCommands();
                 DisconnectCommand.NotifyCanExecuteChanged();
                 break;
-            case nameof(Workspace.IsDisconnecting): DisconnectCommand.NotifyCanExecuteChanged(); break;
+            case nameof(Workspace.IsDisconnecting) or nameof(Workspace.IsLost) or nameof(Workspace.IsReconnecting):
+                DisconnectCommand.NotifyCanExecuteChanged();
+                ReconnectCommand.NotifyCanExecuteChanged();
+                OnPropertyChanged(nameof(ReconnectLabel));
+                break;
             case nameof(Workspace.ErrorMessage): OnPropertyChanged(nameof(HasError)); return;
             case nameof(Workspace.Notice): OnPropertyChanged(nameof(HasNotice)); return;
             case nameof(Workspace.AutoRefresh): OnPropertyChanged(nameof(PauseLabel)); break;

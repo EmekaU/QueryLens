@@ -34,6 +34,14 @@ public sealed class SqlServerDiagnosticsSession(
         finally { _gate.Release(); }
     }
 
+    public bool IsConnected => server.IsConnected;
+
+    public Task ReconnectAsync(CancellationToken token) => SerialAsync(async () =>
+    {
+        await server.ReconnectAsync(token);
+        return true;
+    }, token);
+
     // Cached results reflect the settings they were collected with, so a change drops them.
     private void ApplySettings()
     {
