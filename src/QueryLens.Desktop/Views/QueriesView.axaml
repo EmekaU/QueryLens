@@ -9,11 +9,11 @@
         <StackPanel Grid.Row="1" IsVisible="{Binding HasRange}" Spacing="6" Margin="0,0,0,6">
             <views:RangePicker FromDate="{Binding FromDate}" FromTime="{Binding FromTime}" ToDate="{Binding ToDate}" ToTime="{Binding ToTime}" IsVisible="{Binding IsCustomRange}" />
             <TextBlock Text="{Binding Notice}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowsQueries}" />
-            <Border Classes="notice" IsVisible="{Binding ShowsGaps}"><TextBlock Text="{Binding GapNotice}" TextWrapping="Wrap" FontSize="12" /></Border>
+            <Border Classes="notice" IsVisible="{Binding ShowsGaps}"><TextBlock Text="{Binding GapNotice}" TextWrapping="Wrap" /></Border>
         </StackPanel>
         <TabControl Grid.Row="2" SelectedIndex="{Binding TabIndex}">
             <TabItem Header="Queries">
-                <Grid RowDefinitions="Auto,3*,Auto,2*" Margin="0,6,0,0">
+                <Grid RowDefinitions="Auto,*,Auto,*" Margin="0,6,0,0">
                     <WrapPanel>
                         <CheckBox Content="Flagged only" IsChecked="{Binding FlaggedOnly}" Margin="0,0,0,6" />
                     </WrapPanel>
@@ -43,7 +43,9 @@
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Grid.Row="1" Text="{Binding EmptyText}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoRows}" />
-                    <GridSplitter Grid.Row="2" Height="6" ResizeDirection="Rows" Background="Transparent" />
+                    <GridSplitter Grid.Row="2" Height="8" ResizeDirection="Rows" Background="Transparent" />
+                    <!-- A grip, so it is clear the two halves can be resized. -->
+                    <Border Grid.Row="2" Width="48" Height="3" CornerRadius="2" Background="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                     <Border Grid.Row="3" Classes="card" Padding="0">
                         <Panel>
                             <TextBlock Text="Select a query to see its SQL, measurements, blocking, deadlocks and patterns." Classes="muted" Margin="10" IsVisible="{Binding !HasSelected}" />
@@ -103,8 +105,9 @@
                 </Grid>
             </TabItem>
             <TabItem Header="Server waits">
-                <Grid Margin="0,6,0,0">
-                    <DataGrid ItemsSource="{Binding Waits}" MinHeight="200">
+                <Grid RowDefinitions="Auto,*" Margin="0,6,0,0">
+                    <TextBlock Text="{Binding WaitsNote}" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,6" />
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Waits}" MinHeight="200">
                     <DataGrid.Columns>
                             <DataGridTextColumn Header="Wait type" Binding="{ReflectionBinding Name}" Width="280" />
                             <DataGridTextColumn Header="What it means" Binding="{ReflectionBinding Meaning}" Width="*" />
@@ -120,53 +123,56 @@
             </TabItem>
             <TabItem Header="Deadlocks"><views:DeadlockView DataContext="{Binding Deadlocks}" /></TabItem>
             <TabItem Header="Before / after">
-                <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,0" DataContext="{Binding Compare}" x:DataType="vm:CompareViewModel">
-                <WrapPanel>
-                    <Button Content="{Binding SaveBaselineLabel}" Command="{Binding SaveBaselineCommand}" Margin="0,0,8,8" />
-                    <Button Content="Compare" Classes="primary" Command="{Binding CompareCommand}" Margin="0,0,8,8" />
-                    <Button Content="Clear baseline" Command="{Binding ClearBaselineCommand}" Margin="0,0,16,8" />
-                    <CheckBox Content="Show queries that haven't run since" IsChecked="{Binding ShowNotRun}" Margin="0,0,0,8" />
-                </WrapPanel>
-                <StackPanel Grid.Row="1" Spacing="4" Margin="0,6,0,10">
-                    <TextBlock Text="Reads and time are averages per run. A negative change is better." Classes="muted" />
-                    <TextBlock Text="{Binding BaselineLabel}" Classes="muted" />
-                    <TextBlock Text="{Binding CompareNotice}" Classes="muted" />
-                </StackPanel>
-                <DataGrid Grid.Row="2" ItemsSource="{Binding Comparisons}" SelectedItem="{Binding SelectedComparison}" MinHeight="180">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="90" />
-                        <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" MinWidth="140" />
-                        <DataGridTextColumn Header="Result" Binding="{ReflectionBinding State}" Width="100" />
-                        <DataGridTextColumn Binding="{ReflectionBinding RunsBefore}" SortMemberPath="RunsBeforeValue" Width="90">
-                            <DataGridTextColumn.Header><TextBlock Text="Runs before" Background="Transparent" ToolTip.Tip="Executions counted up to the baseline, since the plan was cached." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding RunsSince}" SortMemberPath="RunsSinceValue" Width="85">
-                            <DataGridTextColumn.Header><TextBlock Text="Runs since" Background="Transparent" ToolTip.Tip="Executions since the baseline." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding ReadsBefore}" SortMemberPath="ReadsBeforeValue" Width="95">
-                            <DataGridTextColumn.Header><TextBlock Text="Reads before" Background="Transparent" ToolTip.Tip="Average 8 KB pages read per execution, up to the baseline." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding ReadsSince}" SortMemberPath="ReadsSinceValue" Width="90">
-                            <DataGridTextColumn.Header><TextBlock Text="Reads since" Background="Transparent" ToolTip.Tip="Average 8 KB pages read per execution since the baseline." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding ReadsChange}" SortMemberPath="ReadsChangeValue" Width="100">
-                            <DataGridTextColumn.Header><TextBlock Text="Reads change" Background="Transparent" ToolTip.Tip="Change in reads per run. Negative is better." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding TimeBefore}" SortMemberPath="TimeBeforeValue" Width="90">
-                            <DataGridTextColumn.Header><TextBlock Text="Time before" Background="Transparent" ToolTip.Tip="Average elapsed time per execution, up to the baseline." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding TimeSince}" SortMemberPath="TimeSinceValue" Width="85">
-                            <DataGridTextColumn.Header><TextBlock Text="Time since" Background="Transparent" ToolTip.Tip="Average elapsed time per execution since the baseline." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Binding="{ReflectionBinding TimeChange}" SortMemberPath="TimeChangeValue" Width="95">
-                            <DataGridTextColumn.Header><TextBlock Text="Time change" Background="Transparent" ToolTip.Tip="Change in time per run. Negative is better. Time also moves with load and blocking, so reads are the steadier sign." /></DataGridTextColumn.Header>
-                        </DataGridTextColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-                <Border Grid.Row="3" Classes="card" Margin="0,14,0,0" IsVisible="{Binding HasSelectedComparison}">
-                    <views:SqlBox Text="{Binding SelectedComparison.Sql}" Height="150" />
-                </Border>
-            </Grid>
+                <!-- The wrapper switches to Compare, so the grid's x:DataType only covers what is inside it. -->
+                <Panel DataContext="{Binding Compare}">
+                    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,0" x:DataType="vm:CompareViewModel">
+                    <WrapPanel>
+                        <Button Content="{Binding SaveBaselineLabel}" Command="{Binding SaveBaselineCommand}" Margin="0,0,8,8" />
+                        <Button Content="Compare" Classes="primary" Command="{Binding CompareCommand}" Margin="0,0,8,8" />
+                        <Button Content="Clear baseline" Command="{Binding ClearBaselineCommand}" Margin="0,0,16,8" />
+                        <CheckBox Content="Show queries that haven't run since" IsChecked="{Binding ShowNotRun}" Margin="0,0,0,8" />
+                    </WrapPanel>
+                    <StackPanel Grid.Row="1" Spacing="4" Margin="0,6,0,10">
+                        <TextBlock Text="Reads and time are averages per run. A negative change is better." Classes="muted" />
+                        <TextBlock Text="{Binding BaselineLabel}" Classes="muted" />
+                        <TextBlock Text="{Binding CompareNotice}" Classes="muted" />
+                    </StackPanel>
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding Comparisons}" SelectedItem="{Binding SelectedComparison}" MinHeight="180">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="90" />
+                            <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" MinWidth="140" />
+                            <DataGridTextColumn Header="Result" Binding="{ReflectionBinding State}" Width="100" />
+                            <DataGridTextColumn Binding="{ReflectionBinding RunsBefore}" SortMemberPath="RunsBeforeValue" Width="98">
+                                <DataGridTextColumn.Header><TextBlock Text="Runs before" Background="Transparent" ToolTip.Tip="Executions counted up to the baseline, since the plan was cached." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding RunsSince}" SortMemberPath="RunsSinceValue" Width="92">
+                                <DataGridTextColumn.Header><TextBlock Text="Runs since" Background="Transparent" ToolTip.Tip="Executions since the baseline." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding ReadsBefore}" SortMemberPath="ReadsBeforeValue" Width="106">
+                                <DataGridTextColumn.Header><TextBlock Text="Reads before" Background="Transparent" ToolTip.Tip="Average 8 KB pages read per execution, up to the baseline." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding ReadsSince}" SortMemberPath="ReadsSinceValue" Width="98">
+                                <DataGridTextColumn.Header><TextBlock Text="Reads since" Background="Transparent" ToolTip.Tip="Average 8 KB pages read per execution since the baseline." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding ReadsChange}" SortMemberPath="ReadsChangeValue" Width="108">
+                                <DataGridTextColumn.Header><TextBlock Text="Reads change" Background="Transparent" ToolTip.Tip="Change in reads per run. Negative is better." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding TimeBefore}" SortMemberPath="TimeBeforeValue" Width="102">
+                                <DataGridTextColumn.Header><TextBlock Text="Time before" Background="Transparent" ToolTip.Tip="Average elapsed time per execution, up to the baseline." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding TimeSince}" SortMemberPath="TimeSinceValue" Width="94">
+                                <DataGridTextColumn.Header><TextBlock Text="Time since" Background="Transparent" ToolTip.Tip="Average elapsed time per execution since the baseline." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{ReflectionBinding TimeChange}" SortMemberPath="TimeChangeValue" Width="104">
+                                <DataGridTextColumn.Header><TextBlock Text="Time change" Background="Transparent" ToolTip.Tip="Change in time per run. Negative is better. Time also moves with load and blocking, so reads are the steadier sign." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Border Grid.Row="3" Classes="card" Margin="0,14,0,0" IsVisible="{Binding HasSelectedComparison}">
+                        <views:SqlBox Text="{Binding SelectedComparison.Sql}" Height="150" />
+                    </Border>
+                    </Grid>
+                </Panel>
             </TabItem>
         </TabControl>
     </Grid>

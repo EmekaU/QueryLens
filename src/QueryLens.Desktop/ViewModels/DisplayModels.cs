@@ -248,7 +248,7 @@ public sealed record NPlusOneRow(NPlusOne Source)
     public string PerParent => Source.ParentRuns > 0 ? Display.Count((double)Source.ChildRuns / Source.ParentRuns) : "—";
     public string Time => Display.Duration(Source.ChildDurationMicroseconds / 1000d);
     public int Readings => Source.Readings;
-    public string Sql => $"-- Likely cause: this returned {Source.ParentRows:N0} rows in {Source.ParentRuns:N0} run(s)\n{Source.ParentSql ?? "-- SQL text unavailable"}\n\n"
+    public string Sql => $"-- Potential parent query: this returned {Source.ParentRows:N0} rows in {Source.ParentRuns:N0} run(s)\n{Source.ParentSql ?? "-- SQL text unavailable"}\n\n"
         + $"-- Then this ran {Source.ChildRuns:N0} times\n{Source.ChildSql ?? "-- SQL text unavailable"}";
 }
 public sealed record WaitRow(string Name, long Milliseconds, long Tasks)

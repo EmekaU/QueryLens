@@ -54,7 +54,7 @@
             <Border Classes="card" Padding="0">
                 <StackPanel>
                     <Border Classes="header"><TextBlock Text="Needs attention" FontWeight="Bold" /></Border>
-                    <TextBlock Text="Nothing is over your limits right now." Classes="muted" Margin="8,4" IsVisible="{Binding HasNoAttention}" />
+                    <TextBlock Text="{Binding NoAttentionText}" Classes="muted" Margin="8,4" IsVisible="{Binding HasNoAttention}" />
                     <ItemsControl ItemsSource="{Binding Attention}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:AttentionRow">
