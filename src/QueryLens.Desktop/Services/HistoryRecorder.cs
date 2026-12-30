@@ -36,7 +36,8 @@ public sealed class HistoryRecorder(IDiagnosticsSession session, HistoryStore st
 
     public async Task TickAsync(CancellationToken token)
     {
-        if (!enabled()) return;
+        // A dropped connection would only fail again; recording resumes once the user reconnects.
+        if (!enabled() || !session.IsConnected) return;
         // Reuse the screen's sample, or collect one if no recent sample exists. The recorder's
         // freshness bound remains ten seconds even when screen refresh is set to sixty seconds.
         var live = await session.GetLiveAsync(false, token, maximumAge: SampleEvery);

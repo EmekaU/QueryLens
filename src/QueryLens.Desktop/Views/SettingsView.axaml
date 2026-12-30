@@ -58,7 +58,7 @@
             </Border>
             <Border Classes="card">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="Likely N+1 queries" Classes="section" />
+                    <TextBlock Text="Possible N+1 queries" Classes="section" />
                     <Grid ColumnDefinitions="*,140">
                         <StackPanel Margin="0,0,16,0"><TextBlock Text="Repeats in one reading, at least" /><TextBlock Text="Runs of the repeated query within a minute." Classes="muted" /></StackPanel>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding NPlusOneRunChoices}" SelectedItem="{Binding NPlusOneRuns}" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Repeats in one reading, at least" />

@@ -53,6 +53,8 @@ public sealed class SqlServerAdapter : IAdapter
         return builder.ConnectionString;
     }
 
+    public bool IsOpen => !_disposed && _connection.State == ConnectionState.Open;
+
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

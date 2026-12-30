@@ -47,6 +47,23 @@ public class SqlServerTests
     }
 
     [SqlServerFact]
+    public async Task Dropped_connection_can_be_opened_again()
+    {
+        await using var adapter = await ConnectAsync();
+        await using var killer = await ConnectAsync();
+        var id = await adapter.ExecuteScalarAsync<short>("SELECT @@SPID");
+        await killer.ExecuteScalarAsync<int>($"KILL {id}");
+
+        // The driver only notices on its next command.
+        await Assert.ThrowsAnyAsync<Exception>(() => adapter.ExecuteScalarAsync<int>("WAITFOR DELAY '00:00:01'; SELECT 1"));
+        Assert.False(adapter.IsOpen);
+
+        await adapter.ConnectAsync();
+        Assert.True(adapter.IsOpen);
+        Assert.Equal(1, await adapter.ExecuteScalarAsync<int>("SELECT 1"));
+    }
+
+    [SqlServerFact]
     public async Task Every_query_runs_and_maps()
     {
         await using var adapter = await ConnectAsync();

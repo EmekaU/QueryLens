@@ -15,6 +15,10 @@ public sealed class ServerQueries
         _adapter = adapter;
     }
 
+    public bool IsConnected => _adapter.IsOpen;
+
+    public Task ReconnectAsync(CancellationToken cancellationToken = default) => _adapter.ConnectAsync(cancellationToken);
+
     public async Task<ServerInfo> GetServerInfoAsync(CancellationToken cancellationToken = default)
     {
         var rows = await _adapter

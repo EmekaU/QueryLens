@@ -29,6 +29,7 @@ public sealed partial class OverviewViewModel : PageViewModel
     [ObservableProperty] private IReadOnlyList<RankedLine> _busiestQueries = [];
     [ObservableProperty] private IReadOnlyList<RankedLine> _topWaits = [];
     [ObservableProperty] private bool _hasBlocking;
+    [ObservableProperty] private string _noAttentionText = "";
     [ObservableProperty] private string _headline = "Waiting for the first sample";
     [ObservableProperty] private string _activeCount = "—";
     [ObservableProperty] private string _blockedCount = "—";
@@ -122,6 +123,10 @@ public sealed partial class OverviewViewModel : PageViewModel
             rows.Add(new($"Open {Age(t.AgeSeconds)}", $"SPID {t.SessionId} · {t.SessionStatus} with a transaction open · {Display.Preview(t.SqlText)}", t.SessionId, false));
         foreach (var s in live.Sessions.Where(s => s.ElapsedMilliseconds >= limits.RunningSeconds * 1000L && s.BlockingSessionId is null or 0))
             rows.Add(new($"Running {Age(s.ElapsedMilliseconds!.Value / 1000)}", $"SPID {s.SessionId} · {Display.Preview(s.SentText ?? s.SqlText)}", s.SessionId, false));
+        // Blocking shorter than the limit still shows in the headline, so don't call that "nothing".
+        NoAttentionText = HasBlocking
+            ? $"Blocking observed, but not yet past your {limits.BlockedSeconds}-second limit."
+            : "Nothing is over your limits right now.";
         Attention = rows.Take(8).ToArray();
     }
 
