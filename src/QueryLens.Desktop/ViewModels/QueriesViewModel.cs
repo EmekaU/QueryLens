@@ -19,6 +19,8 @@ public sealed partial class QueriesViewModel : PageViewModel
 
     private IReadOnlyList<QueryListRow> _all = [];
     private HistoryReport? _report;
+    // Server waits exist only for the time QueryLens was recording, so the tab says how much of the range that was.
+    [ObservableProperty] private string _waitsNote = "";
     private Source _source;
     private string _database = "";
     private DateTimeOffset _loadedAt;
@@ -132,6 +134,9 @@ public sealed partial class QueriesViewModel : PageViewModel
         // A range that ends now keeps moving. Query Store is only read when asked.
         if (IsOnDemand) return;
         if (RangeIndex is > EverythingCached and < SevenDays && _source == Source.Recorded) Reload(false);
+        // Waits come from the local recording, so they keep up even when the queries came from Query Store.
+        else if (TabIndex == WaitsTab && _source == Source.QueryStore && RangeIndex is > EverythingCached and < SevenDays)
+            WaitsLoad = ReloadWaitsAsync();
         // New deadlocks belong in the flags too. This reads at most once a minute.
         _ = Deadlocks.RefreshAsync(false);
     }
@@ -147,7 +152,7 @@ public sealed partial class QueriesViewModel : PageViewModel
     {
         _load++;
         _loadedAt = default;
-        _all = []; _report = null;
+        _all = []; _report = null; WaitsNote = "";
         Rows = []; Selected = null; Requests = []; SelectedRequest = null; Waits = [];
         Notice = GapNotice = "";
     }
@@ -172,6 +177,39 @@ public sealed partial class QueriesViewModel : PageViewModel
         (ToDate, ToTime) = (to.Date, new TimeSpan(to.Hour, to.Minute, 0));
         FlaggedOnly = BlockedOnly = false;
         TabIndex = RanTab;
+    }
+
+    public Task WaitsLoad { get; private set; } = Task.CompletedTask;
+
+    private async Task ReloadWaitsAsync()
+    {
+        if (!IsVisible || Workspace.History is not { } history || _report is null || !TryRange(out var from, out var to)) return;
+        var load = _load;
+        var server = Workspace.Server;
+        var mask = Workspace.Settings.MaskSql;
+        try
+        {
+            var latest = await Task.Run(() => history.Read(server, from, to, mask));
+            if (load != _load || _report is null) return;
+            _report = _report with { Waits = latest.Waits, CounterCoverage = latest.CounterCoverage };
+            WaitsNote = DescribeWaitCoverage(latest, from, to);
+            ShowRows();
+        }
+        catch (Exception e) { Workspace.Logger.LogError(e, "Reading history failed"); }
+    }
+
+    private static string DescribeWaitCoverage(HistoryReport? report, DateTimeOffset from, DateTimeOffset to)
+    {
+        if (report is null) return "";
+        var recorded = report.CounterCoverage
+            .Select(p => (From: p.From > from ? p.From : from, To: p.To < to ? p.To : to))
+            .Where(p => p.To > p.From).ToList();
+        if (recorded.Count == 0)
+            return "Nothing was recorded in this time range. QueryLens only counts waits while it is open.";
+        if (HistoryCoverage.CoversRange(report.CounterCoverage, from, to)) return $"Totals cover {Span(from, to)}.";
+        var total = TimeSpan.FromTicks(recorded.Sum(p => (p.To - p.From).Ticks));
+        return $"Only {Display.Duration(total.TotalMilliseconds)} of this range was recorded, between {Span(recorded.Min(p => p.From), recorded.Max(p => p.To))}. "
+            + "Totals cover that time only, so longer ranges can show the same figures.";
     }
 
     private bool TryRange(out DateTimeOffset from, out DateTimeOffset to)
@@ -288,6 +326,7 @@ public sealed partial class QueriesViewModel : PageViewModel
             if (load != _load || revision != Workspace.Revision) return;
             _source = source;
             _report = report;
+            WaitsNote = DescribeWaitCoverage(report, from, to);
             (_evidenceFrom, _evidenceTo, _evidence) = (from, to, load);
             _all = rows;
             Notice = unreadable ? notice + " The saved history could not be read. Check the local log." : notice;

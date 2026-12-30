@@ -205,6 +205,42 @@ public sealed class HistoryTests : IDisposable
         Assert.False(File.Exists(FilePath));
     }
 
+    [Fact]
+    public async Task Server_waits_say_how_much_of_the_range_was_recorded_and_keep_up()
+    {
+        var store = Store();
+        var at = new DateTime(2026, 1, 1, 12, 0, 0);
+        CounterReading Reading(long ms, int minute) => new(at.AddMinutes(minute), [], [new("LCK_M_X", 1 + ms / 100, ms, 0, 0, false)], true);
+        _clock.Advance(TimeSpan.FromMinutes(-3));
+        store.AddReading("localhost:14333", Reading(100, 0));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        store.AddReading("localhost:14333", Reading(1100, 1));
+
+        var settings = new SettingsStore();
+        settings.Update(new AppSettings { RecordHistory = false });
+        var vm = new MainWindowViewModel(new FakeFactory(new FakeSession()), NullLogger.Instance, settings, store);
+        (vm.Connection.Host, vm.Connection.Port, vm.Connection.Database, vm.Connection.Username, vm.Connection.Password) =
+            ("localhost", "14333", "example", "user", "test-only");
+        try
+        {
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
+            vm.PageIndex = 2;
+            vm.Queries.TabIndex = QueriesViewModel.WaitsTab;
+            vm.Queries.RangeIndex = 2;
+            await vm.Queries.Load;
+            Assert.StartsWith("Only 1 min of this range was recorded", vm.Queries.WaitsNote);
+            Assert.Equal(1000, Assert.Single(vm.Queries.Waits).Milliseconds);
+
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            store.AddReading("localhost:14333", Reading(1600, 2));
+            vm.Queries.Tick();
+            await vm.Queries.WaitsLoad;
+            Assert.StartsWith("Only 2 min of this range was recorded", vm.Queries.WaitsNote);
+            Assert.Equal(1500, Assert.Single(vm.Queries.Waits).Milliseconds);
+        }
+        finally { await vm.ShutdownAsync(); }
+    }
+
     [Theory]
     // runs in one minute, microseconds each, expected
     [InlineData(900, 2_000, true)]
