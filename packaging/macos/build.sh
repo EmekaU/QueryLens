@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 RID="${1:-osx-arm64}"
-VERSION="${2:-1.0.0}"
+VERSION="${2:-1.0.1}"
 
 if [[ "$(uname -s)" != Darwin ]]; then
     echo "Build the macOS disk image on macOS." >&2
@@ -15,7 +15,7 @@ case "$RID" in
     *) echo "Usage: $0 [osx-arm64|osx-x64] [major.minor.patch]" >&2; exit 1 ;;
 esac
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "Version must have three numeric parts, for example 1.0.0." >&2
+    echo "Version must have three numeric parts, for example 1.0.1." >&2
     exit 1
 fi
 for tool in dotnet hdiutil codesign iconutil sips; do
