@@ -15,7 +15,8 @@ totals AS (
         SUM(r.avg_logical_io_reads * r.count_executions) AS reads,
         SUM(r.avg_query_max_used_memory * r.count_executions) AS memory_pages,
         SUM(r.avg_rowcount * r.count_executions) AS returned,
-        MAX(r.max_duration) AS worst_duration
+        MAX(r.max_duration) AS worst_duration,
+        MAX(r.max_dop) AS max_dop
     FROM sys.query_store_runtime_stats AS r
     JOIN intervals AS i ON i.runtime_stats_interval_id = r.runtime_stats_interval_id
     JOIN sys.query_store_plan AS p ON p.plan_id = r.plan_id
@@ -67,6 +68,7 @@ SELECT
     t.query_sql_text AS SqlText,
     CAST(ROUND(b.returned, 0) AS bigint) AS TotalRows,
     CAST(b.worst_duration / 1000.0 AS float) AS MaxDurationMilliseconds,
+    CAST(b.max_dop AS int) AS MaxDop,
     w.category AS WaitCategory,
     w.wait_ms AS WaitMilliseconds
 FROM busiest AS b

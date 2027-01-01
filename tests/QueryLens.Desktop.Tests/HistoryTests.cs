@@ -20,7 +20,7 @@ public sealed class HistoryTests : IDisposable
         [new WaitStat("LCK_M_S", executions, executions * 10, 10, 0, false)], false);
 
     private HistoryReport ReadAll(HistoryStore store, bool mask = true) =>
-        store.Read("s", _clock.GetUtcNow().AddHours(-23), _clock.GetUtcNow(), mask);
+        store.Read("s", _clock.GetUtcNow().AddDays(-2.9), _clock.GetUtcNow(), mask);
 
     [Fact]
     public void Totals_are_the_change_between_readings_and_survive_reopening()
@@ -86,20 +86,119 @@ public sealed class HistoryTests : IDisposable
     }
 
     [Fact]
-    public void Data_older_than_a_day_is_removed()
+    public void Data_older_than_three_days_is_removed()
     {
         var store = Store();
         store.AddSample("s", [FakeSession.SampleSession()], false);
         store.AddReading("s", Reading(1, 1));
         _clock.Advance(TimeSpan.FromSeconds(60));
         store.AddReading("s", Reading(2, 2));
-        _clock.Advance(TimeSpan.FromHours(25));
+        _clock.Advance(TimeSpan.FromHours(73));
         store.Prune();
         Assert.Null(store.LastRecorded("s"));
         Assert.Null(store.LastReadingServerTime("s"));
         var report = ReadAll(store, mask: false);
         Assert.Empty(report.Queries);
         Assert.Empty(report.Requests);
+    }
+
+    [Fact]
+    public void Each_SQL_text_is_stored_once_and_goes_when_nothing_refers_to_it()
+    {
+        var store = Store();
+        for (var i = 1; i <= 5; i++)
+        {
+            store.AddSample("s", [FakeSession.SampleSession(id: 50 + i)], false);
+            store.AddReading("s", Reading(i * 10, i * 100));
+            _clock.Advance(TimeSpan.FromSeconds(60));
+        }
+        // One text for the counted query and one for the sampled requests.
+        Assert.Equal(2, Count("SELECT COUNT(*) FROM texts"));
+        Assert.Equal(4, Count("SELECT COUNT(*) FROM queries WHERE text IS NOT NULL AND sql IS NULL"));
+        Assert.Contains("private", Assert.Single(ReadAll(store, mask: false).Queries).SqlText);
+
+        _clock.Advance(TimeSpan.FromHours(73));
+        store.Prune();
+        Assert.Equal(0, Count("SELECT COUNT(*) FROM texts"));
+    }
+
+    [Fact]
+    public void A_history_file_from_1_0_0_keeps_its_rows_and_text()
+    {
+        var at = _clock.GetUtcNow().ToUnixTimeMilliseconds() - 60_000;
+        Execute($"""
+            CREATE TABLE queries (server TEXT, start INTEGER, last INTEGER, gap INTEGER, statement TEXT,
+                db TEXT, executions INTEGER, cpu INTEGER, duration INTEGER, reads INTEGER, sql TEXT, masked INTEGER, returned INTEGER);
+            CREATE TABLE counters (server TEXT, statement TEXT, seen INTEGER, executions INTEGER,
+                cpu INTEGER, duration INTEGER, reads INTEGER, returned INTEGER, PRIMARY KEY (server, statement));
+            INSERT INTO queries VALUES ('s', {at - 60_000}, {at}, 0, '5:0x7', 'example', 3, 30, 60, 9, 'SELECT ?', 1, 3);
+            """);
+        var store = Store();
+        store.AddReading("s", Reading(1, 1));
+        _clock.Advance(TimeSpan.FromSeconds(60));
+        store.AddReading("s", Reading(2, 2));
+
+        var queries = ReadAll(store).Queries;
+        Assert.Equal(2, queries.Count);
+        var old = Assert.Single(queries, q => q.Statement == "5:0x7");
+        Assert.Equal(("SELECT ?", 3L, (int?)null), (old.SqlText, old.Executions, old.MaxDop));
+    }
+
+    private void Execute(string sql)
+    {
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={FilePath};Pooling=False");
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private long Count(string sql)
+    {
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={FilePath};Pooling=False");
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = sql;
+        return (long)command.ExecuteScalar()!;
+    }
+
+    [Fact]
+    public async Task The_database_filter_combines_with_the_text_search()
+    {
+        var store = Store();
+        var at = new DateTime(2026, 1, 1, 12, 0, 0);
+        QueryCounter Counter(string key, string database, string sql, long runs) => new(key, database, runs, 0, runs, runs, at.AddHours(-1), sql);
+        CounterReading Reading(long runs, int minute) => new(at.AddMinutes(minute),
+            [Counter("1:0x1", "shop", "SELECT * FROM Orders", runs), Counter("2:0x2", "archive", "SELECT * FROM Orders", runs),
+             Counter("1:0x3", "shop", "SELECT * FROM Products", runs)], [], true);
+        _clock.Advance(TimeSpan.FromMinutes(-2));
+        store.AddReading("localhost:14333", Reading(1, 0));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        store.AddReading("localhost:14333", Reading(2, 1));
+
+        var settings = new SettingsStore();
+        settings.Update(new AppSettings { RecordHistory = false });
+        var vm = new MainWindowViewModel(new FakeFactory(new FakeSession()), NullLogger.Instance, settings, store);
+        (vm.Connection.Host, vm.Connection.Port, vm.Connection.Database, vm.Connection.Username, vm.Connection.Password) =
+            ("localhost", "14333", "example", "user", "test-only");
+        try
+        {
+            await vm.Connection.ConnectCommand.ExecuteAsync(null);
+            vm.Queries.RangeIndex = 2;
+            vm.PageIndex = 2;
+            await vm.Queries.Load;
+            Assert.Contains("shop", vm.Queries.Databases);
+            Assert.Contains("archive", vm.Queries.Databases);
+
+            vm.Queries.SelectedDatabase = "shop";
+            vm.Queries.SearchText = "orders";
+            var row = Assert.Single(vm.Queries.Rows);
+            Assert.Equal(("shop", "SELECT * FROM Orders"), (row.Database, row.Sql));
+
+            vm.Queries.SelectedDatabase = QueriesViewModel.AllDatabases;
+            Assert.Equal(2, vm.Queries.Rows.Count);
+        }
+        finally { await vm.ShutdownAsync(); }
     }
 
     [Fact]
@@ -228,14 +327,14 @@ public sealed class HistoryTests : IDisposable
             vm.Queries.TabIndex = QueriesViewModel.WaitsTab;
             vm.Queries.RangeIndex = 2;
             await vm.Queries.Load;
-            Assert.StartsWith("Only 1 min of this range was recorded", vm.Queries.WaitsNote);
+            Assert.StartsWith("Only 1 min of this range were recorded", vm.Queries.WaitsNote);
             Assert.Equal(1000, Assert.Single(vm.Queries.Waits).Milliseconds);
 
             _clock.Advance(TimeSpan.FromMinutes(1));
             store.AddReading("localhost:14333", Reading(1600, 2));
             vm.Queries.Tick();
             await vm.Queries.WaitsLoad;
-            Assert.StartsWith("Only 2 min of this range was recorded", vm.Queries.WaitsNote);
+            Assert.StartsWith("Only 2 min of this range were recorded", vm.Queries.WaitsNote);
             Assert.Equal(1500, Assert.Single(vm.Queries.Waits).Milliseconds);
         }
         finally { await vm.ShutdownAsync(); }
@@ -245,7 +344,7 @@ public sealed class HistoryTests : IDisposable
     // runs in one minute, microseconds each, expected
     [InlineData(900, 2_000, true)]
     [InlineData(900, 50_000, false)]
-    [InlineData(100, 2_000, false)]
+    [InlineData(30, 2_000, false)]
     public async Task Fast_queries_run_very_often_are_marked_chatty(int runs, int microsecondsEach, bool chatty)
     {
         var store = Store();

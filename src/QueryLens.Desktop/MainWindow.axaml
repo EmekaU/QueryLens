@@ -30,16 +30,15 @@
                 </Grid>
             </Border>
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" Margin="8">
-                <Border Classes="notice" IsVisible="{Binding HasError}" Margin="0,0,0,6">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="{Binding Workspace.ErrorMessage}" TextWrapping="Wrap" />
-                        <!-- A way back to the connection page if the server does not return. -->
-                        <Button Content="Disconnect instead" Command="{Binding DisconnectCommand}" IsVisible="{Binding Workspace.ReconnectFailed}" HorizontalAlignment="Left" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Row="1" Classes="notice" IsVisible="{Binding HasNotice}" Margin="0,0,0,6">
-                    <TextBlock Text="{Binding Workspace.Notice}" TextWrapping="Wrap" />
-                </Border>
+                <StackPanel IsVisible="{Binding HasError}" Spacing="6" Margin="0,0,0,6">
+                    <!-- A lost connection stays on screen until it is dealt with. -->
+                    <views:NoticeBox Text="{Binding Workspace.ErrorMessage}" CanClose="{Binding !Workspace.IsLost}" />
+                    <!-- A way back to the connection page if the server does not return. -->
+                    <Button Content="Disconnect instead" Command="{Binding DisconnectCommand}" IsVisible="{Binding Workspace.ReconnectFailed}" HorizontalAlignment="Left" />
+                </StackPanel>
+                <Panel Grid.Row="1" IsVisible="{Binding HasNotice}" Margin="0,0,0,6">
+                    <views:NoticeBox Text="{Binding Workspace.Notice}" />
+                </Panel>
                 <Grid Grid.Row="2">
                     <Panel IsVisible="{Binding ShowOverview}"><views:OverviewView DataContext="{Binding Overview}" /></Panel>
                     <Panel IsVisible="{Binding ShowActivity}"><views:ActivityView DataContext="{Binding Activity}" /></Panel>

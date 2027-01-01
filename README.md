@@ -17,11 +17,11 @@ Sign in with a SQL login. Most screens need the `VIEW SERVER STATE` permission.
 Build a self-contained drag-to-Applications disk image on a Mac with the .NET 10 SDK:
 
 ```bash
-./packaging/macos/build.sh osx-arm64 1.0.0
-# Intel Macs: ./packaging/macos/build.sh osx-x64 1.0.0
+./packaging/macos/build.sh osx-arm64 1.0.1
+# Intel Macs: ./packaging/macos/build.sh osx-x64 1.0.1
 ```
 
-Output: `artifacts/macos/QueryLens-1.0.0-osx-arm64.dmg` and a SHA-256 checksum.
+Output: `artifacts/macos/QueryLens-1.0.1-osx-arm64.dmg` and a SHA-256 checksum.
 The destination Mac needs **macOS 14+ but no separate .NET installation**. Open the disk image,
 drag QueryLens into Applications, then eject the image. Quit the app before upgrading.
 
@@ -38,11 +38,11 @@ and an entry in Windows Settings for uninstalling. No administrator privileges a
 Build on macOS/Linux with the .NET 10 SDK and NSIS 3 (`makensis`):
 
 ```bash
-./packaging/windows/build.sh 1.0.0
+./packaging/windows/build.sh 1.0.1
 ```
 
-On Windows, install the same tools and run `./packaging/windows/build.ps1 -Version 1.0.0`.
-Output: `artifacts/windows/QueryLens-1.0.0-win-x64-Setup.exe` and a SHA-256 checksum.
+On Windows, install the same tools and run `./packaging/windows/build.ps1 -Version 1.0.1`.
+Output: `artifacts/windows/QueryLens-1.0.1-win-x64-Setup.exe` and a SHA-256 checksum.
 
 The installer is **unsigned** and may trigger SmartScreen. It is cross-compiled on macOS and has
 been tested on Windows, where it starts. Uninstall preserves local user data.
@@ -51,7 +51,7 @@ See `packaging/windows/README.md` for details and the Windows acceptance checkli
 ## Good to know
 
 - Values in SQL text are hidden by default. You can show them in Settings.
-- While connected, it keeps 24 hours of history on your computer. If values are shown, they are saved too.
+- While connected, it keeps 3 days of history on your computer. If values are shown, they are saved too.
 - **Remember password** stores it encrypted, but anyone who can read your files can decrypt it.
 
 ## Test

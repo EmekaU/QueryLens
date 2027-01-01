@@ -110,7 +110,7 @@ public sealed class PerformanceQueries
                     first.QueryId, first.QueryHash, first.Executions,
                     first.TotalDurationMilliseconds, first.TotalCpuMilliseconds, first.TotalLogicalReads,
                     first.TotalUsedMemoryBytes, first.CoveredFrom, first.CoveredTo, Mask(first.SqlText)!,
-                    first.TotalRows, first.MaxDurationMilliseconds, waits);
+                    first.TotalRows, first.MaxDurationMilliseconds, waits, first.MaxDop);
             })
             .ToList();
     }
@@ -128,6 +128,7 @@ public sealed class PerformanceQueries
         string SqlText,
         long TotalRows,
         double MaxDurationMilliseconds,
+        int MaxDop,
         string? WaitCategory,
         long? WaitMilliseconds);
 
