@@ -53,7 +53,7 @@ public sealed class HistoryCoverageTests
             Assert.True(fake.HistoryCalls > 0);
             Assert.Equal(2, vm.Queries.Rows.Count);
             Assert.True(vm.Queries.HasGaps);
-            Assert.Contains("counter coverage is incomplete", vm.Queries.GapNotice);
+            Assert.Contains("totals for other databases may be too low", vm.Queries.GapNotice);
         }
         finally { await vm.ShutdownAsync(); folder.Delete(true); }
     }

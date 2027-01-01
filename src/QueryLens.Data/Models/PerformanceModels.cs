@@ -48,7 +48,7 @@ public sealed record QueryCounter(
     long LogicalReads,
     DateTime Created,
     string? SqlText,
-    long TotalRows = 0);
+    int MaxDop = 0);
 
 public sealed record ServerSetting(string Name, long ConfiguredValue, long RunningValue, string Description);
 
@@ -74,4 +74,5 @@ public sealed record QueryHistory(
     string SqlText,
     long TotalRows,
     double MaxDurationMilliseconds,
-    IReadOnlyList<QueryWait> Waits);
+    IReadOnlyList<QueryWait> Waits,
+    int MaxDop = 0);

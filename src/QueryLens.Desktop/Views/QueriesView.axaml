@@ -2,14 +2,15 @@
              xmlns:vm="using:QueryLens.Desktop.ViewModels" xmlns:views="using:QueryLens.Desktop.Views"
              x:Class="QueryLens.Desktop.Views.QueriesView" x:DataType="vm:QueriesViewModel">
     <Grid RowDefinitions="Auto,Auto,*">
-        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasRange}" Margin="0,0,0,6">
-            <TextBox IsVisible="{Binding ShowsQueries}" Text="{Binding SearchText}" PlaceholderText="Filter by database, hash, wait or SQL…" AutomationProperties.Name="Filter queries" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding Ranges}" SelectedIndex="{Binding RangeIndex}" Width="180" Margin="12,0,0,0" AutomationProperties.Name="Time range" />
+        <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasRange}" Margin="0,0,0,6">
+            <TextBox IsVisible="{Binding ShowsQueries}" Text="{Binding SearchText}" PlaceholderText="Filter by SQL text, hash or wait…" AutomationProperties.Name="Filter queries" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Databases}" SelectedItem="{Binding SelectedDatabase}" IsVisible="{Binding HasDatabaseFilter}" Width="200" Margin="12,0,0,0" AutomationProperties.Name="Database" />
+            <ComboBox Grid.Column="2" ItemsSource="{Binding Ranges}" SelectedIndex="{Binding RangeIndex}" Width="180" Margin="12,0,0,0" AutomationProperties.Name="Time range" />
         </Grid>
         <StackPanel Grid.Row="1" IsVisible="{Binding HasRange}" Spacing="6" Margin="0,0,0,6">
             <views:RangePicker FromDate="{Binding FromDate}" FromTime="{Binding FromTime}" ToDate="{Binding ToDate}" ToTime="{Binding ToTime}" IsVisible="{Binding IsCustomRange}" />
             <TextBlock Text="{Binding Notice}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowsQueries}" />
-            <Border Classes="notice" IsVisible="{Binding ShowsGaps}"><TextBlock Text="{Binding GapNotice}" TextWrapping="Wrap" /></Border>
+            <Panel IsVisible="{Binding ShowsGaps}"><views:NoticeBox Text="{Binding GapNotice}" /></Panel>
         </StackPanel>
         <TabControl Grid.Row="2" SelectedIndex="{Binding TabIndex}">
             <TabItem Header="Queries">
@@ -21,9 +22,12 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="105" />
                             <DataGridTextColumn Binding="{ReflectionBinding Flag}" Width="140">
-                                <DataGridTextColumn.Header><TextBlock Text="Flag ⓘ" Background="Transparent" ToolTip.Tip="N+1?: run about once for each row another query returned. Chatty: quick but run very often. Deadlock: was in a recorded deadlock. Select the query for details." /></DataGridTextColumn.Header>
+                                <DataGridTextColumn.Header><TextBlock Text="Flag ⓘ" Background="Transparent" ToolTip.Tip="Chatty: quick but run very often. Deadlock: was in a recorded deadlock. Select the query for details." /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" />
+                            <DataGridTextColumn Binding="{ReflectionBinding MaxDop, TargetNullValue=—}" SortMemberPath="MaxDop" Width="95">
+                                <DataGridTextColumn.Header><TextBlock Text="Max DOP" Background="Transparent" ToolTip.Tip="The most processors one execution has used; above 1 means it ran in parallel. For cached and recorded queries this covers the time the plan has been cached, not only this range." /></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
                             <DataGridTextColumn Binding="{ReflectionBinding Calls, StringFormat='{}{0:N0}'}" Width="100">
                                 <DataGridTextColumn.Header><TextBlock Text="Executions" Background="Transparent" ToolTip.Tip="{x:Static vm:MetricHelp.Executions}" /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
@@ -74,10 +78,7 @@
                                     </Grid>
                                 </TabItem>
                                 <TabItem Header="{Binding PatternsHeader}">
-                                    <Grid RowDefinitions="Auto,*" Margin="0,6,0,0">
-                                        <TextBlock Text="{Binding PatternSummary}" Classes="muted" TextWrapping="Wrap" Margin="10,0,10,6" />
-                                        <views:SqlBox Grid.Row="1" Text="{Binding PatternText}" />
-                                    </Grid>
+                                    <TextBlock Text="{Binding PatternSummary}" Classes="muted" TextWrapping="Wrap" Margin="10,6" VerticalAlignment="Top" />
                                 </TabItem>
                             </TabControl>
                         </Panel>

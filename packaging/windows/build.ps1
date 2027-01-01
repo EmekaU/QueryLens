@@ -1,5 +1,5 @@
 # Build on Windows with the .NET 10 SDK and NSIS 3 installed.
-param([ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0')
+param([ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.1')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $nsis = Get-Command makensis.exe -ErrorAction SilentlyContinue

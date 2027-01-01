@@ -47,15 +47,40 @@ public class SqlServerTests
     }
 
     [SqlServerFact]
+    public async Task A_query_still_running_at_a_reading_is_in_the_next_one()
+    {
+        await using var blocker = await ConnectAsync();
+        await using var runner = await ConnectAsync();
+        await using var reader = await ConnectAsync();
+        var queries = new PerformanceQueries(reader, maskSqlText: false);
+        var table = $"##slow_{Guid.NewGuid():N}";
+        await blocker.ExecuteScalarAsync<int>($"CREATE TABLE {table} (Id int); INSERT {table} VALUES (1); SELECT 1");
+        await blocker.ExecuteScalarAsync<int>($"BEGIN TRAN; UPDATE {table} SET Id = 2; SELECT 1");
+
+        var running = runner.ExecuteScalarAsync<int>($"SELECT Id FROM {table} WITH (READCOMMITTEDLOCK)");
+        await Task.Delay(2000);
+        Assert.False(running.IsCompleted);
+        // The previous reading: it starts after the query did, and before it finished.
+        var since = await queries.GetServerTimeAsync();
+        await blocker.ExecuteScalarAsync<int>("ROLLBACK; SELECT 1");
+        await running;
+
+        var counters = await queries.GetQueryCountersAsync(since);
+        Assert.Contains(counters, c => c.SqlText?.Contains(table) == true && c.SqlText.Contains("READCOMMITTEDLOCK"));
+    }
+
+    [SqlServerFact]
     public async Task Dropped_connection_can_be_opened_again()
     {
         await using var adapter = await ConnectAsync();
         await using var killer = await ConnectAsync();
         var id = await adapter.ExecuteScalarAsync<short>("SELECT @@SPID");
-        await killer.ExecuteScalarAsync<int>($"KILL {id}");
 
-        // The driver only notices on its next command.
-        await Assert.ThrowsAnyAsync<Exception>(() => adapter.ExecuteScalarAsync<int>("WAITFOR DELAY '00:00:01'; SELECT 1"));
+        // Killed while a command is running: the driver can silently recover an idle session, but not this.
+        var running = adapter.ExecuteScalarAsync<int>("WAITFOR DELAY '00:00:10'; SELECT 1");
+        await Task.Delay(500);
+        await killer.ExecuteScalarAsync<int>($"KILL {id}");
+        await Assert.ThrowsAnyAsync<Exception>(() => running);
         Assert.False(adapter.IsOpen);
 
         await adapter.ConnectAsync();

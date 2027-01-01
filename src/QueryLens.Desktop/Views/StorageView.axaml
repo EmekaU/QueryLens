@@ -34,7 +34,7 @@
         </TabItem>
         <TabItem Header="Index investigation">
             <Grid RowDefinitions="Auto,Auto,*,Auto,*,Auto" Margin="0,6,0,0">
-                <Border Classes="notice"><TextBlock Text="Suggested indexes. Validate the actual plan, existing indexes and write costs. QueryLens never creates or rebuilds indexes." TextWrapping="Wrap" /></Border>
+                <TextBlock Text="Suggested indexes. Check the actual plan, existing indexes and write costs first. QueryLens never creates or rebuilds indexes." Classes="muted" TextWrapping="Wrap" />
                 <TextBlock Grid.Row="1" Text="{Binding IndexNotice}" Classes="muted" Margin="0,6" />
                 <DataGrid Grid.Row="2" ItemsSource="{Binding IndexCandidates}" MinHeight="90">
                     <DataGrid.Columns>

@@ -20,7 +20,7 @@ public sealed record RequestEvidence(IReadOnlyList<RecordedRequest> Requests, bo
 public sealed record DeadlockLink(DateTime OccurredUtc, string? DatabaseName, string QueryHash);
 
 public sealed record RecordedQuery(string? DatabaseName, long Executions, long CpuMicroseconds,
-    long DurationMicroseconds, long LogicalReads, string? SqlText, double PeakPerMinute, string Statement = "");
+    long DurationMicroseconds, long LogicalReads, string? SqlText, double PeakPerMinute, string Statement = "", int? MaxDop = null);
 
 public sealed record RecordedWait(string WaitType, long Milliseconds, long Tasks);
 
@@ -34,9 +34,6 @@ public sealed record HistoryReport(IReadOnlyList<Period> Recorded, IReadOnlyList
     IReadOnlyList<RecordedRequest> Requests, IReadOnlyList<RecordedQuery> Queries,
     IReadOnlyList<RecordedWait> Waits, IReadOnlyList<UnrecordedWork> Unrecorded, bool IsLimited)
 {
-    public IReadOnlyList<NPlusOne> NPlusOnes { get; init; } = [];
-    /// <summary>The range held too much to search all of it for patterns, so only the newest part was.</summary>
-    public bool PatternsLimited { get; init; }
     /// <summary>Intervals between successful counter readings, not merely live sampling coverage.</summary>
     public IReadOnlyList<Period> CounterCoverage { get; init; } = [];
 }
