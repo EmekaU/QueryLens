@@ -4,7 +4,7 @@ set -euo pipefail
 # makensis can crash (std::bad_alloc) on macOS when no locale is set.
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.0.1}"
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "Usage: $0 [major.minor.patch]" >&2
     exit 1
