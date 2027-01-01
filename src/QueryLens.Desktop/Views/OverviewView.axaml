@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:QueryLens.Desktop.ViewModels" x:Class="QueryLens.Desktop.Views.OverviewView" x:DataType="vm:OverviewViewModel">
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" xmlns:views="using:QueryLens.Desktop.Views" x:Class="QueryLens.Desktop.Views.OverviewView" x:DataType="vm:OverviewViewModel">
     <ScrollViewer>
         <StackPanel Spacing="8">
             <Panel>
@@ -22,7 +22,7 @@
                     </Border>
                 </Grid>
             </Border>
-            <Border Classes="notice" IsVisible="{Binding HasLimit}"><TextBlock Text="{Binding LimitNotice}" TextWrapping="Wrap" /></Border>
+            <Panel IsVisible="{Binding HasLimit}"><views:NoticeBox Text="{Binding LimitNotice}" /></Panel>
             <Border Classes="card" Padding="0">
                 <StackPanel>
                     <Border Classes="header"><TextBlock Text="Last hour" FontWeight="Bold" /></Border>

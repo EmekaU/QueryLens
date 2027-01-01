@@ -71,8 +71,7 @@ public partial class MainWindowViewModel : ObservableObject
         : Workspace.IsLost ? "CONNECTION LOST"
         : Workspace.IsStale ? "PAUSED · LAST GOOD DATA" : Workspace.AutoRefresh ? "AUTO REFRESH" : "PAUSED";
     public string SampleStatus => Page.IsOnDemand ? "" : Workspace.SampleStatus;
-    public string SidebarNote => Workspace.Settings.MaskSql ? "Local workspace. No data is uploaded. SQL values are masked."
-        : "Local workspace. No data is uploaded. SQL values are NOT masked.";
+    public string SidebarNote => Workspace.Settings.MaskSql ? "SQL values: masked" : "SQL values: shown";
 
     [RelayCommand]
     private void ToggleRefresh() => Workspace.AutoRefresh = !Workspace.AutoRefresh;
@@ -200,8 +199,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             RefreshSeconds = previous.RefreshSeconds, RecordHistory = previous.RecordHistory, BlockedSeconds = previous.BlockedSeconds,
             TransactionMinutes = previous.TransactionMinutes, RunningSeconds = previous.RunningSeconds,
-            ChattyPerMinute = previous.ChattyPerMinute, ChattyMilliseconds = previous.ChattyMilliseconds,
-            NPlusOneRuns = previous.NPlusOneRuns, NPlusOneReadings = previous.NPlusOneReadings
+            ChattyPerMinute = previous.ChattyPerMinute, ChattyMilliseconds = previous.ChattyMilliseconds
         } != previous;
         if (discard)
         {

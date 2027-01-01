@@ -121,7 +121,7 @@ public sealed class ViewModelTests
             Assert.Equal(0, session.StorageCalls);
             Assert.Equal(0, session.HistoryCalls);
             // Seven days is further back than QueryLens keeps, so Query Store is read.
-            vm.Queries.RangeIndex = 5;
+            vm.Queries.RangeIndex = 6;
             await vm.Queries.Load;
             Assert.Equal(1, session.HistoryCalls);
             vm.PageIndex = 3;
@@ -186,7 +186,7 @@ public sealed class ViewModelTests
             Assert.Equal(1, session.WorkloadCalls);
             Assert.Equal(0, session.HistoryCalls);
             var queries = vm.Queries;
-            queries.RangeIndex = 6;
+            queries.RangeIndex = 7;
             var calls = session.HistoryCalls;
             (queries.FromDate, queries.FromTime) = (new DateTime(2026, 3, 2), new TimeSpan(9, 0, 0));
             (queries.ToDate, queries.ToTime) = (new DateTime(2026, 3, 2), new TimeSpan(8, 0, 0));

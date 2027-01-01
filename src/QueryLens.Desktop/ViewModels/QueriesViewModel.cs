@@ -14,7 +14,7 @@ namespace QueryLens.Desktop.ViewModels;
 public sealed partial class QueriesViewModel : PageViewModel
 {
     public const int QueriesTab = 0, RanTab = 1, WaitsTab = 2, DeadlocksTab = 3, CompareTab = 4;
-    private const int EverythingCached = 0, SevenDays = 5, CustomRange = 6;
+    private const int EverythingCached = 0, SevenDays = 6, CustomRange = 7;
     private enum Source { Cache, Recorded, QueryStore }
 
     private IReadOnlyList<QueryListRow> _all = [];
@@ -40,6 +40,11 @@ public sealed partial class QueriesViewModel : PageViewModel
     [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private TimeSpan? _toTime;
     [ObservableProperty] private string _searchText = "";
+    public const string AllDatabases = "All databases";
+    [ObservableProperty] private IReadOnlyList<string> _databases = [AllDatabases];
+    [ObservableProperty] private string? _selectedDatabase = AllDatabases;
+    // The list is being replaced, which makes the drop-down report a selection of its own.
+    private bool _listingDatabases;
     [ObservableProperty] private bool _flaggedOnly;
     [ObservableProperty] private bool _blockedOnly;
     [ObservableProperty] private string _notice = "";
@@ -54,7 +59,6 @@ public sealed partial class QueriesViewModel : PageViewModel
     [ObservableProperty] private string _sightingSummary = "";
     [ObservableProperty] private string? _deadlockText;
     [ObservableProperty] private string _deadlockSummary = "";
-    [ObservableProperty] private string? _patternText;
     [ObservableProperty] private string _patternSummary = "";
     [ObservableProperty] private string _waitsHeader = "Batch waits & blocking";
     [ObservableProperty] private string _deadlocksHeader = "Deadlocks";
@@ -69,7 +73,7 @@ public sealed partial class QueriesViewModel : PageViewModel
 
     public DeadlocksViewModel Deadlocks { get; }
     public CompareViewModel Compare { get; }
-    public string[] Ranges { get; } = ["Everything cached", "Last 15 minutes", "Last hour", "Last 6 hours", "Last 24 hours", "Last 7 days", "Custom"];
+    public string[] Ranges { get; } = ["Everything cached", "Last 15 minutes", "Last hour", "Last 6 hours", "Last 24 hours", "Last 3 days", "Last 7 days", "Custom"];
     /// <summary>The latest read, so callers can wait for it.</summary>
     public Task Load { get; private set; } = Task.CompletedTask;
 
@@ -89,6 +93,7 @@ public sealed partial class QueriesViewModel : PageViewModel
     public bool IsCustomRange => RangeIndex == CustomRange;
     public bool HasRange => TabIndex != CompareTab;
     public bool ShowsQueries => !IsOnDemand;
+    public bool HasDatabaseFilter => TabIndex is QueriesTab or RanTab;
     public bool HasGaps => GapNotice.Length > 0;
     public bool ShowsGaps => HasGaps && ShowsQueries;
     public bool HasSelected => Selected is not null;
@@ -103,6 +108,7 @@ public sealed partial class QueriesViewModel : PageViewModel
     protected override void Show()
     {
         SearchText = "";
+        SelectedDatabase = AllDatabases;
         ShowTab();
     }
 
@@ -208,8 +214,7 @@ public sealed partial class QueriesViewModel : PageViewModel
             return "Nothing was recorded in this time range. QueryLens only counts waits while it is open.";
         if (HistoryCoverage.CoversRange(report.CounterCoverage, from, to)) return $"Totals cover {Span(from, to)}.";
         var total = TimeSpan.FromTicks(recorded.Sum(p => (p.To - p.From).Ticks));
-        return $"Only {Display.Duration(total.TotalMilliseconds)} of this range was recorded, between {Span(recorded.Min(p => p.From), recorded.Max(p => p.To))}. "
-            + "Totals cover that time only, so longer ranges can show the same figures.";
+        return $"Only {Display.Duration(total.TotalMilliseconds)} of this range were recorded (from {recorded.Min(p => p.From).ToLocalTime():d MMM HH:mm} to {recorded.Max(p => p.To).ToLocalTime():d MMM HH:mm}).";
     }
 
     private bool TryRange(out DateTimeOffset from, out DateTimeOffset to)
@@ -218,7 +223,7 @@ public sealed partial class QueriesViewModel : PageViewModel
         (from, to) = (now - HistoryStore.Retention, now);
         if (IsCustomRange) return TryCombine(out from, out to);
         if (RangeIndex != EverythingCached)
-            from = now.AddMinutes(RangeIndex switch { 1 => -15, 2 => -60, 3 => -360, 4 => -1440, _ => -10080 });
+            from = now.AddMinutes(RangeIndex switch { 1 => -15, 2 => -60, 3 => -360, 4 => -1440, 5 => -4320, _ => -10080 });
         return true;
     }
 
@@ -258,8 +263,7 @@ public sealed partial class QueriesViewModel : PageViewModel
             if (Workspace.History is { } history)
             {
                 var server = Workspace.Server;
-                var limits = new NPlusOneLimits(settings.NPlusOneRuns, settings.NPlusOneReadings);
-                try { report = await Task.Run(() => history.Read(server, from, to, settings.MaskSql, limits), token); }
+                try { report = await Task.Run(() => history.Read(server, from, to, settings.MaskSql), token); }
                 catch (Exception e) when (!token.IsCancellationRequested)
                 {
                     Workspace.Logger.LogError(e, "Reading history failed");
@@ -282,7 +286,7 @@ public sealed partial class QueriesViewModel : PageViewModel
                 {
                     var workload = await session.GetWorkloadAsync(force, token);
                     rows = workload.Queries.Select(q => QueryListRow.Cached(new QueryRow(q))).ToArray();
-                    notice = "Everything SQL Server still has cached, server-wide. Totals cover surviving plans, not a fixed time. Request history and server waits show the last 24 hours of recording.";
+                    notice = "All queries SQL Server still has cached, from every database. Not limited to a time range.";
                     Workspace.SampleStatus = $"Captured {workload.CapturedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} (local) · 30s cache";
                 }
             }
@@ -301,26 +305,20 @@ public sealed partial class QueriesViewModel : PageViewModel
                     stored.Select(q => QueryListRow.Stored(new HistoryRow(q), _database)).ToArray(),
                     (report?.Queries ?? []).Select(q => QueryListRow.Recorded(new RecordedQueryRow(q))).ToArray(), _database);
                 Workspace.SampleStatus = "";
-                if (stored.Count == 0) notice = unavailable ? "Query Store could not be read; showing available local history."
-                    : $"Query Store has nothing for {Span(from, to)}.";
+                if (stored.Count == 0) notice = unavailable ? "Query Store could not be read. Showing what QueryLens recorded."
+                    : $"Query Store has nothing {Between(from, to)}.";
                 else
                 {
                     var end = stored[0].CoveredTo < now ? stored[0].CoveredTo : now;
-                    notice = $"From Query Store, {_database} only · covers {Span(stored[0].CoveredFrom, end)} (your time). It counts whole time slots, so this can be wider than your range.";
-                }
-                notice += " Local-only queries are also shown with partial sampled totals. Matching query totals are not added together. Query Store supplies ranked candidates, not a complete execution log. Request, blocking and pattern evidence still needs local recording.";
-                if (stored.Count == 0)
-                {
-                    notice += " Query Store supplied no query totals; local evidence may be incomplete.";
+                    notice = $"From Query Store for {_database}, {Between(stored[0].CoveredFrom, end)}.";
                 }
             }
             else
             {
                 rows = (report?.Queries ?? []).Select(q => QueryListRow.Recorded(new RecordedQueryRow(q))).ToArray();
                 Workspace.SampleStatus = "";
-                var covered = TimeSpan.FromTicks((report?.Recorded ?? []).Sum(p => (p.To - p.From).Ticks));
-                notice = $"{Span(from, to)} · recorded by QueryLens, server-wide · profiled for {Display.Duration(covered.TotalMilliseconds)} of {Display.Duration((to - from).TotalMilliseconds)} · query totals are read every minute."
-                    + (older ? " Only the last 24 hours are kept, and Query Store isn't on for this database." : "")
+                notice = $"Recorded by QueryLens, {Between(from, to)}. Queries using OPTION (RECOMPILE) aren't counted."
+                    + (older ? " Only the last 3 days are kept, and Query Store isn't on for this database." : "")
                     + (report?.IsLimited == true ? " Showing the first 500 rows of each list." : "");
             }
             if (load != _load || revision != Workspace.Revision) return;
@@ -331,16 +329,18 @@ public sealed partial class QueriesViewModel : PageViewModel
             _all = rows;
             Notice = unreadable ? notice + " The saved history could not be read. Check the local log." : notice;
             GapNotice = source == Source.Cache ? "" :
-                (report is null ? "No local request, blocking or pattern coverage is available for this range." : DescribeGaps(report));
+                (report is null ? "There is no recording for this range." : DescribeGaps(report));
             if (source != Source.Cache && !HistoryCoverage.CoversRange(report?.CounterCoverage ?? [], from, to))
-                GapNotice += (GapNotice.Length == 0 ? "" : "\n") + (source == Source.QueryStore
-                    ? "Local counter coverage is incomplete. Query Store can supplement only the connected database; other databases and local-only evidence may have gaps."
-                    : "Local counter coverage is incomplete, so some work in this range is not in these totals.");
+                GapNotice = "QueryLens wasn't recording for all of this time, so totals "
+                    + (source == Source.QueryStore ? "for other databases " : "") + "may be too low."
+                    + (GapNotice.Length == 0 ? "" : "\n" + GapNotice);
             ShowRows();
         });
     }
 
     private static string Span(DateTimeOffset from, DateTimeOffset to) => $"{from.ToLocalTime():d MMM HH:mm} to {to.ToLocalTime():d MMM HH:mm}";
+
+    private static string Between(DateTimeOffset from, DateTimeOffset to) => $"between {from.ToLocalTime():d MMM HH:mm} and {to.ToLocalTime():d MMM HH:mm}";
 
     private bool TryCombine(out DateTimeOffset from, out DateTimeOffset to)
     {
@@ -357,9 +357,9 @@ public sealed partial class QueriesViewModel : PageViewModel
         if (report.Gaps.Count == 0 && report.Unrecorded.Count == 0) return "";
         var lines = new List<string>();
         if (report.Gaps.Count > 0)
-            lines.Add("Was not profiling: " + string.Join(", ", report.Gaps.Take(5).Select(g => Gap(g.From, g.To))) + (report.Gaps.Count > 5 ? ", …" : ""));
+            lines.Add("Not recording: " + string.Join(", ", report.Gaps.Take(5).Select(g => Gap(g.From, g.To))) + (report.Gaps.Count > 5 ? ", …" : ""));
         foreach (var u in report.Unrecorded.Take(3))
-            lines.Add($"Between {Gap(u.From, u.To)} the server ran at least {u.Executions:N0} statements using {Display.Duration(u.CpuMicroseconds / 1000d)} of CPU. When within that time is unknown.");
+            lines.Add($"{Gap(u.From, u.To)}: the server ran at least {u.Executions:N0} statements, using {Display.Duration(u.CpuMicroseconds / 1000d)} of CPU.");
         return string.Join('\n', lines);
     }
 
@@ -376,19 +376,16 @@ public sealed partial class QueriesViewModel : PageViewModel
     {
         var search = SearchText.Trim();
         var recorded = _report?.Queries ?? [];
-        var patterns = _report?.NPlusOnes ?? [];
         var chatty = recorded.Where(IsChatty).Select(q => q.Statement).ToHashSet();
-        var repeated = patterns.Select(p => p.ChildStatement).ToHashSet();
         var chattyKeys = recorded.Where(IsChatty).Select(q => Key(q.DatabaseName, HashOfStatement(q.Statement))).ToHashSet();
-        var repeatedKeys = patterns.Select(p => Key(p.DatabaseName, HashOfStatement(p.ChildStatement))).ToHashSet();
+        ListDatabases();
 
         var flagged = _all.Select(r => r with
         {
-            IsRepeated = r.Statement.Length > 0 ? repeated.Contains(r.Statement) : r.Hash.Length > 0 && repeatedKeys.Contains(Key(r.Database, r.Hash)),
             IsChatty = r.Statement.Length > 0 ? chatty.Contains(r.Statement) : r.Hash.Length > 0 && chattyKeys.Contains(Key(r.Database, r.Hash)),
             HasDeadlock = r.Hash.Length > 0 && Deadlocks.Involving(r.Database, r.Hash).Count > 0
         });
-        var shown = flagged.Where(r => (!FlaggedOnly || r.Flag.Length > 0) && Search.Matches(search, r.Database, r.Hash, r.Sql));
+        var shown = flagged.Where(r => (!FlaggedOnly || r.Flag.Length > 0) && InDatabase(r.Database) && Search.Matches(search, r.Hash, r.Sql));
         // Busiest first; clicking a column header sorts by anything else.
         var ranked = shown.OrderByDescending(r => r.CpuMilliseconds).ToArray();
         if (!ranked.SequenceEqual(Rows))
@@ -400,9 +397,9 @@ public sealed partial class QueriesViewModel : PageViewModel
         ShowDetail();
 
         var requests = (_report?.Requests ?? [])
-            .Where(r => (!BlockedOnly || r.BlockedBy is not null)
-                && Search.Matches(search, r.SessionId.ToString(CultureInfo.InvariantCulture), r.DatabaseName, r.Application, r.Waits, r.SqlText))
-            .Select(r => new RequestRow(r, FlagsFor(r, repeatedKeys, chattyKeys))).ToArray();
+            .Where(r => (!BlockedOnly || r.BlockedBy is not null) && InDatabase(r.DatabaseName ?? "Unknown database")
+                && Search.Matches(search, r.SessionId.ToString(CultureInfo.InvariantCulture), r.Application, r.Waits, r.SqlText))
+            .Select(r => new RequestRow(r, FlagsFor(r, chattyKeys))).ToArray();
         if (!requests.SequenceEqual(Requests))
         {
             var selected = SelectedRequest?.Source;
@@ -415,14 +412,33 @@ public sealed partial class QueriesViewModel : PageViewModel
         Raise(nameof(NoRows), nameof(EmptyText));
     }
 
+    private bool InDatabase(string database) => SelectedDatabase is null or AllDatabases
+        || database.Equals(SelectedDatabase, StringComparison.OrdinalIgnoreCase);
+
+    private void ListDatabases()
+    {
+        var chosen = SelectedDatabase ?? AllDatabases;
+        var names = _all.Select(r => r.Database)
+            .Concat((_report?.Requests ?? []).Select(r => r.DatabaseName ?? "Unknown database"))
+            // The chosen one stays, even when this range has nothing from it.
+            .Concat(chosen == AllDatabases ? [] : [chosen])
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+        string[] next = [AllDatabases, .. names];
+        if (next.SequenceEqual(Databases)) return;
+        _listingDatabases = true;
+        Databases = next;
+        SelectedDatabase = null;
+        SelectedDatabase = chosen;
+        _listingDatabases = false;
+    }
+
     private static string[] Hashes(RecordedRequest request) => request.QueryHashes.Split(", ", StringSplitOptions.RemoveEmptyEntries);
 
-    private string FlagsFor(RecordedRequest request, HashSet<(string, string)> repeated, HashSet<(string, string)> chatty)
+    private string FlagsFor(RecordedRequest request, HashSet<(string, string)> chatty)
     {
         var hashes = Hashes(request);
         return string.Join(" · ", new[]
         {
-            hashes.Any(h => repeated.Contains(Key(request.DatabaseName, h))) ? "N+1?" : null,
             hashes.Any(h => chatty.Contains(Key(request.DatabaseName, h))) ? "Chatty" : null,
             hashes.Any(h => Deadlocks.Involving(request.DatabaseName ?? "", h).Count > 0) ? "Deadlock" : null
         }.OfType<string>());
@@ -434,7 +450,7 @@ public sealed partial class QueriesViewModel : PageViewModel
         if (row is null)
         {
             _detailLoad++; _detailKey = null; _sightingsFor = null;
-            Sightings = []; DeadlockText = PatternText = null;
+            Sightings = []; DeadlockText = null;
             SightingSummary = DeadlockSummary = PatternSummary = "";
             (WaitsHeader, DeadlocksHeader, PatternsHeader) = ("Batch waits & blocking", "Deadlocks", "Patterns");
             return;
@@ -456,25 +472,10 @@ public sealed partial class QueriesViewModel : PageViewModel
         DeadlockText = deadlocks.Count == 0 ? null
             : string.Join("\n\n\n", deadlocks.Take(5).Select(d => $"-- Deadlock at {d.Time}\n{d.Details}"));
 
-        bool IsThis(string? database, string statement) => row.Statement.Length > 0 ? statement == row.Statement
-            : matchable && Key(database, HashOfStatement(statement)) == Key(row.Database, row.Hash);
-        var texts = new List<string>();
-        var found = new List<string>();
-        foreach (var n in (_report?.NPlusOnes ?? []).Where(n => IsThis(n.DatabaseName, n.ChildStatement)))
-        {
-            found.Add($"Possible N+1: run {n.ChildRuns:N0} times, about once for each row another query returned. Check the code for a query inside a loop.");
-            texts.Add(new NPlusOneRow(n).Sql);
-        }
-        foreach (var n in (_report?.NPlusOnes ?? []).Where(n => IsThis(n.DatabaseName, n.ParentStatement)))
-        {
-            found.Add($"Possibly starts an N+1: another query ran {n.ChildRuns:N0} times, about once for each row this one returned.");
-            texts.Add($"-- The query that then repeats\n{n.ChildSql ?? "-- SQL text unavailable"}");
-        }
-        if (row.IsChatty) found.Add("Chatty: quick each time but run very often.");
-        PatternsHeader = row.IsRepeated ? "Patterns (N+1?)" : row.IsChatty ? "Patterns (chatty)" : "Patterns";
-        PatternSummary = found.Count == 0 ? "No N+1 or chatty pattern in what was recorded for this range." : string.Join('\n', found);
-        if (_report?.PatternsLimited == true) PatternSummary += "\nThis range holds a lot of activity, so only the newest part was searched for N+1.";
-        PatternText = texts.Count == 0 ? null : string.Join("\n\n\n", texts);
+        PatternsHeader = row.IsChatty ? "Patterns (chatty)" : "Patterns";
+        PatternSummary = row.IsChatty
+            ? "Chatty: quick each time but run very often. Check the code for a query inside a loop."
+            : "This query was not run often enough to be marked chatty.";
     }
 
     private async Task LoadSightingsAsync(QueryListRow row, int load)
@@ -528,6 +529,10 @@ public sealed partial class QueriesViewModel : PageViewModel
     partial void OnSelectedRequestChanged(RequestRow? value) => Raise(nameof(HasSelectedRequest));
     partial void OnGapNoticeChanged(string value) => Raise(nameof(HasGaps), nameof(ShowsGaps));
     partial void OnSearchTextChanged(string value) => ShowRows();
+    partial void OnSelectedDatabaseChanged(string? value)
+    {
+        if (!_listingDatabases) ShowRows();
+    }
     partial void OnFlaggedOnlyChanged(bool value) => ShowRows();
     partial void OnBlockedOnlyChanged(bool value) => ShowRows();
     partial void OnFromDateChanged(DateTime? value) => RangeChanged();
@@ -550,7 +555,7 @@ public sealed partial class QueriesViewModel : PageViewModel
     partial void OnTabIndexChanged(int value)
     {
         Workspace.SampleStatus = "";
-        Raise(nameof(Description), nameof(IsOnDemand), nameof(CanRefresh), nameof(HasRange), nameof(ShowsQueries), nameof(ShowsGaps));
+        Raise(nameof(HasDatabaseFilter), nameof(Description), nameof(IsOnDemand), nameof(CanRefresh), nameof(HasRange), nameof(ShowsQueries), nameof(ShowsGaps));
         ShowTab();
     }
 }

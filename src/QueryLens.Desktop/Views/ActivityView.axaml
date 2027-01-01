@@ -8,7 +8,7 @@
                 <CheckBox Content="Waits / open transactions" IsChecked="{Binding AttentionOnly}" Margin="0,0,0,6" />
             </WrapPanel>
         </Grid>
-        <Border Grid.Row="1" Classes="notice" IsVisible="{Binding HasLimit}" Margin="0,0,0,6"><TextBlock Text="{Binding LimitNotice}" TextWrapping="Wrap" /></Border>
+        <Panel Grid.Row="1" IsVisible="{Binding HasLimit}" Margin="0,0,0,6"><views:NoticeBox Text="{Binding LimitNotice}" /></Panel>
         <Grid Grid.Row="2" RowDefinitions="Auto,3*,Auto,2*">
             <TextBlock Text="{Binding FilterSummary}" Classes="muted" Margin="0,0,0,4" />
             <DataGrid Grid.Row="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" MinHeight="140">

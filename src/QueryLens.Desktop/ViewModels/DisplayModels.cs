@@ -205,7 +205,7 @@ public sealed record HistoryRow(QueryHistory Source)
 }
 public sealed record RequestRow(RecordedRequest Source, string Flag = "")
 {
-    public string Seen => $"{Source.FirstSeen.ToLocalTime():MM-dd HH:mm:ss} – {Source.LastSeen.ToLocalTime():HH:mm:ss}";
+    public string Seen => $"{Source.FirstSeen.ToLocalTime():MM-dd HH:mm} – {Source.LastSeen.ToLocalTime():HH:mm}";
     public int Session => Source.SessionId;
     // Columns show formatted text, so they sort by these instead.
     public DateTimeOffset SeenValue => Source.FirstSeen;
@@ -238,18 +238,6 @@ public sealed record RecordedQueryRow(RecordedQuery Source)
         new("Totals", [new("Executions", Calls.ToString("N0")), new("Total CPU", Cpu), new("Total elapsed", Elapsed), new("Page reads", Reads)]),
         new("Rate", [new("Peak runs per minute", Peak)])
     ], "Counted while QueryLens was profiling, from one reading to the next.", hash.Length > 0 ? hash : null);
-}
-public sealed record NPlusOneRow(NPlusOne Source)
-{
-    public string Database => Source.DatabaseName ?? "Unknown database";
-    public string Child => Display.Preview(Source.ChildSql);
-    public string Parent => Display.Preview(Source.ParentSql);
-    public string Runs => Source.ChildRuns.ToString("N0");
-    public string PerParent => Source.ParentRuns > 0 ? Display.Count((double)Source.ChildRuns / Source.ParentRuns) : "—";
-    public string Time => Display.Duration(Source.ChildDurationMicroseconds / 1000d);
-    public int Readings => Source.Readings;
-    public string Sql => $"-- Potential parent query: this returned {Source.ParentRows:N0} rows in {Source.ParentRuns:N0} run(s)\n{Source.ParentSql ?? "-- SQL text unavailable"}\n\n"
-        + $"-- Then this ran {Source.ChildRuns:N0} times\n{Source.ChildSql ?? "-- SQL text unavailable"}";
 }
 public sealed record WaitRow(string Name, long Milliseconds, long Tasks)
 {

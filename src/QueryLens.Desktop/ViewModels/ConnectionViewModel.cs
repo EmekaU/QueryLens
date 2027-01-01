@@ -41,7 +41,7 @@ public partial class ConnectionViewModel(Workspace workspace, IDiagnosticsSessio
         {
             LastRecordedLabel = history.LastRecorded(Workspace.ServerKey(Host, Port)) is { } at
                 ? $"QueryLens last recorded this server at {at.ToLocalTime():d MMM HH:mm}."
-                : "No recorded history for this server in the last 24 hours.";
+                : "No recorded history for this server in the last 3 days.";
         }
         catch (Exception e) { Workspace.Logger.LogError(e, "Reading history failed"); LastRecordedLabel = ""; }
     }

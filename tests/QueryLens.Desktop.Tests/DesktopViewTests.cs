@@ -59,11 +59,17 @@ public sealed class DesktopViewTests
         Dispatcher.UIThread.RunJobs();
         queries.Selected = queries.Rows[0];
         Dispatcher.UIThread.RunJobs();
+        // Columns can be widened, and hovering a cell shows all of it.
+        var grid = window.GetVisualDescendants().OfType<DataGrid>().First(g => g.IsEffectivelyVisible);
+        Assert.True(grid.CanUserResizeColumns);
+        var cell = grid.GetVisualDescendants().OfType<DataGridCell>().SelectMany(c => c.GetVisualDescendants().OfType<TextBlock>())
+            .First(t => t.Text == queries.Rows[0].Preview);
+        Assert.Equal(cell.Text, ToolTip.GetTip(cell));
         SaveFrame(window, "queries-sql.png");
         SelectDetail(window, "Measurements");
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Average page reads");
         SaveFrame(window, "measurements.png");
-        queries.RangeIndex = 5;
+        queries.RangeIndex = 6;
         await queries.Load;
         Dispatcher.UIThread.RunJobs();
         SaveFrame(window, "query-store.png");
@@ -94,8 +100,8 @@ public sealed class DesktopViewTests
         var seen = new DateTime(2026, 1, 1, 9, 0, 0);
         for (var minute = 0; minute < 3; minute++)
             history.AddReading("localhost:1433", new(seen.AddHours(3).AddMinutes(minute),
-                [new("5:0x9999", "example", 1 + minute, 0, 1000, 10, seen, "SELECT OrderId FROM dbo.Orders WHERE CustomerId = ?", 100 + 100 * minute),
-                 new("5:0x1234", "example", 5 + 100 * minute, 0, (5 + 100 * minute) * 800, 100 * minute, seen, "SELECT * FROM dbo.OrderLines WHERE OrderId = ?", 5 + 100 * minute)], [], true));
+                [new("5:0x9999", "example", 1 + minute, 0, 1000, 10, seen, "SELECT OrderId FROM dbo.Orders WHERE CustomerId = ?"),
+                 new("5:0x1234", "example", 5 + 100 * minute, 0, (5 + 100 * minute) * 800, 100 * minute, seen, "SELECT * FROM dbo.OrderLines WHERE OrderId = ?", 4)], [], true));
         history.AddSample("localhost:1433", [FakeSession.SampleSession() with { QueryHash = "0x1234" },
             FakeSession.SampleSession(52, "OtherApp", "LCK_M_S", 51) with { QueryHash = "0x1234" }], true);
         queries.TabIndex = QueriesViewModel.QueriesTab;
@@ -105,19 +111,20 @@ public sealed class DesktopViewTests
         await queries.Deadlocks.DeadlockLoad;
         Dispatcher.UIThread.RunJobs();
         Assert.True(queries.HasGaps);
-        var repeated = Assert.Single(queries.Rows, r => r.IsRepeated);
+        var repeated = Assert.Single(queries.Rows, r => r.IsChatty);
         // Everything known about the query is flagged in the list and gathered below it.
-        Assert.Equal("N+1? · Deadlock", repeated.Flag);
+        Assert.Equal("Chatty · Deadlock", repeated.Flag);
+        Assert.Equal(4, repeated.MaxDop);
         queries.Selected = repeated;
         await queries.DetailLoad;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, queries.Sightings.Count);
         Assert.Equal("Batch waits & blocking (1)", queries.WaitsHeader);
         Assert.Equal("Deadlocks (1)", queries.DeadlocksHeader);
-        Assert.Equal("Patterns (N+1?)", queries.PatternsHeader);
+        Assert.Equal("Patterns (chatty)", queries.PatternsHeader);
         SelectDetail(window, "Batch waits & blocking (1)");
         SaveFrame(window, "query-waits.png");
-        SelectDetail(window, "Patterns (N+1?)");
+        SelectDetail(window, "Patterns (chatty)");
         SaveFrame(window, "query-pattern.png");
         SelectDetail(window, "Deadlocks (1)");
         SaveFrame(window, "query-deadlock.png");

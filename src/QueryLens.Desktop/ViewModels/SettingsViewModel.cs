@@ -15,8 +15,6 @@ public sealed partial class SettingsViewModel(Workspace workspace, Action delete
     public int[] BlockedChoices => AppSettings.BlockedChoices;
     public int[] TransactionChoices => AppSettings.TransactionChoices;
     public int[] RunningChoices => AppSettings.RunningChoices;
-    public int[] NPlusOneRunChoices => AppSettings.NPlusOneRunChoices;
-    public int[] NPlusOneReadingChoices => AppSettings.NPlusOneReadingChoices;
     public int[] ChattyRateChoices => AppSettings.ChattyRateChoices;
     public int[] ChattySpeedChoices => AppSettings.ChattySpeedChoices;
     public int[] ActivityRowChoices => AppSettings.ActivityRowChoices;
@@ -32,8 +30,6 @@ public sealed partial class SettingsViewModel(Workspace workspace, Action delete
     public int BlockedSeconds { get => Current.BlockedSeconds; set => Workspace.Change(Current with { BlockedSeconds = value }); }
     public int TransactionMinutes { get => Current.TransactionMinutes; set => Workspace.Change(Current with { TransactionMinutes = value }); }
     public int RunningSeconds { get => Current.RunningSeconds; set => Workspace.Change(Current with { RunningSeconds = value }); }
-    public int NPlusOneRuns { get => Current.NPlusOneRuns; set => Workspace.Change(Current with { NPlusOneRuns = value }); }
-    public int NPlusOneReadings { get => Current.NPlusOneReadings; set => Workspace.Change(Current with { NPlusOneReadings = value }); }
     public int ChattyPerMinute { get => Current.ChattyPerMinute; set => Workspace.Change(Current with { ChattyPerMinute = value }); }
     public int ChattyMilliseconds { get => Current.ChattyMilliseconds; set => Workspace.Change(Current with { ChattyMilliseconds = value }); }
     public int ActivityRows { get => Current.ActivityRows; set => Workspace.Change(Current with { ActivityRows = value }); }
@@ -46,6 +42,6 @@ public sealed partial class SettingsViewModel(Workspace workspace, Action delete
     private void DeleteHistory() => deleteHistory();
 
     public void Changed() => Raise(nameof(MaskSql), nameof(IsUnmasked), nameof(RecordHistory), nameof(RefreshSeconds), nameof(BlockedSeconds),
-        nameof(TransactionMinutes), nameof(RunningSeconds), nameof(NPlusOneRuns), nameof(NPlusOneReadings), nameof(ChattyPerMinute),
+        nameof(TransactionMinutes), nameof(RunningSeconds), nameof(ChattyPerMinute),
         nameof(ChattyMilliseconds), nameof(ActivityRows), nameof(TopQueries), nameof(TableLimit), nameof(HistoryLimit), nameof(IndexLimit));
 }

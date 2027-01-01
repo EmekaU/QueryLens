@@ -2,7 +2,7 @@
 
 ## Install
 
-Run `QueryLens-1.0.0-win-x64-Setup.exe` on a supported Windows 10/11 x64 machine.
+Run `QueryLens-1.0.1-win-x64-Setup.exe` on a supported Windows 10/11 x64 machine.
 The .NET runtime is bundled; no SDK or separate .NET installation is needed.
 
 - Installs for the current user without requiring administrator privileges.
@@ -24,7 +24,7 @@ are x64. This is normal. It refuses installation on 32-bit Windows.
 Install the .NET 10 SDK and NSIS 3 (`makensis`; on macOS: `brew install makensis`), then:
 
 ```bash
-./packaging/windows/build.sh 1.0.0
+./packaging/windows/build.sh 1.0.1
 ```
 
 ## Build on Windows
@@ -32,7 +32,7 @@ Install the .NET 10 SDK and NSIS 3 (`makensis`; on macOS: `brew install makensis
 Install the .NET 10 SDK and NSIS 3, then run from PowerShell:
 
 ```powershell
-./packaging/windows/build.ps1 -Version 1.0.0
+./packaging/windows/build.ps1 -Version 1.0.1
 ```
 
 Both scripts create the installer and its SHA-256 checksum in `artifacts/windows/`.
