@@ -3,7 +3,7 @@
              x:Class="QueryLens.Desktop.Views.QueriesView" x:DataType="vm:QueriesViewModel">
     <Grid RowDefinitions="Auto,Auto,*">
         <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasRange}" Margin="0,0,0,6">
-            <TextBox IsVisible="{Binding ShowsQueries}" Text="{Binding SearchText}" PlaceholderText="Filter by SQL text, hash or wait…" AutomationProperties.Name="Filter queries" />
+            <TextBox IsVisible="{Binding ShowsSearch}" Text="{Binding SearchText}" PlaceholderText="Filter by SQL text, hash or wait…" AutomationProperties.Name="Filter queries" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding Databases}" SelectedItem="{Binding SelectedDatabase}" IsVisible="{Binding HasDatabaseFilter}" Width="200" Margin="12,0,0,0" AutomationProperties.Name="Database" />
             <ComboBox Grid.Column="2" ItemsSource="{Binding Ranges}" SelectedIndex="{Binding RangeIndex}" Width="180" Margin="12,0,0,0" AutomationProperties.Name="Time range" />
         </Grid>
@@ -22,7 +22,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="105" />
                             <DataGridTextColumn Binding="{ReflectionBinding Flag}" Width="140">
-                                <DataGridTextColumn.Header><TextBlock Text="Flag ⓘ" Background="Transparent" ToolTip.Tip="Chatty: quick but run very often. Deadlock: was in a recorded deadlock. Select the query for details." /></DataGridTextColumn.Header>
+                                <DataGridTextColumn.Header><TextBlock Text="Flag ⓘ" Background="Transparent" ToolTip.Tip="N+1: run once for each row of another query. Chatty: quick but run very often. Deadlock: was in a recorded deadlock. Select the query for details." /></DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Statement" Binding="{ReflectionBinding Preview}" Width="*" />
                             <DataGridTextColumn Binding="{ReflectionBinding MaxDop, TargetNullValue=—}" SortMemberPath="MaxDop" Width="95">
@@ -85,7 +85,7 @@
                     </Border>
                 </Grid>
             </TabItem>
-            <TabItem Header="Request history">
+            <TabItem Header="Slow requests">
                 <Grid RowDefinitions="Auto,*,Auto" Margin="0,6,0,0">
                     <CheckBox Content="Blocked only" IsChecked="{Binding BlockedOnly}" Margin="0,0,0,6" />
                     <DataGrid Grid.Row="1" ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}" MinHeight="200">
@@ -100,6 +100,7 @@
                             <DataGridTextColumn Header="Waits" Binding="{ReflectionBinding Waits}" Width="150" />
                     </DataGrid.Columns>
                 </DataGrid>
+                    <TextBlock Grid.Row="1" Text="{Binding NoRequestsText}" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoRequests}" />
                     <Border Grid.Row="2" Classes="card" Padding="0" Margin="0,6,0,0" IsVisible="{Binding HasSelectedRequest}">
                         <views:SqlBox Text="{Binding SelectedRequest.Sql}" Height="180" />
                     </Border>
@@ -123,6 +124,7 @@
                 </Grid>
             </TabItem>
             <TabItem Header="Deadlocks"><views:DeadlockView DataContext="{Binding Deadlocks}" /></TabItem>
+            <TabItem Header="N+1"><views:NPlusOneView DataContext="{Binding NPlusOne}" /></TabItem>
             <TabItem Header="Before / after">
                 <!-- The wrapper switches to Compare, so the grid's x:DataType only covers what is inside it. -->
                 <Panel DataContext="{Binding Compare}">

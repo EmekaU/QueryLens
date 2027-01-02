@@ -29,6 +29,10 @@ public partial class MainWindowViewModel : ObservableObject
         Queries = new(Workspace, baselineStore ?? new BaselineStore());
         Storage = new(Workspace);
         Settings = new(Workspace, DeleteHistory);
+        Queries.NPlusOne.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(NPlusOneViewModel.IsTracing)) OnPropertyChanged(nameof(SidebarNote));
+        };
         _pages = [Overview, Activity, Queries, Storage, Settings];
         _pages[PageIndex].Enter();
 
@@ -71,7 +75,8 @@ public partial class MainWindowViewModel : ObservableObject
         : Workspace.IsLost ? "CONNECTION LOST"
         : Workspace.IsStale ? "PAUSED · LAST GOOD DATA" : Workspace.AutoRefresh ? "AUTO REFRESH" : "PAUSED";
     public string SampleStatus => Page.IsOnDemand ? "" : Workspace.SampleStatus;
-    public string SidebarNote => Workspace.Settings.MaskSql ? "SQL values: masked" : "SQL values: shown";
+    public string SidebarNote => (Queries.NPlusOne.IsTracing ? "N+1 trace running · " : "")
+        + (Workspace.Settings.MaskSql ? "SQL values: masked" : "SQL values: shown");
 
     [RelayCommand]
     private void ToggleRefresh() => Workspace.AutoRefresh = !Workspace.AutoRefresh;
@@ -97,6 +102,7 @@ public partial class MainWindowViewModel : ObservableObject
         Overview.Describe(overview);
         Queries.Connected(Connection.Database);
         Workspace.Open(connection, overview, server);
+        Queries.NPlusOne.Connected(Connection.Database);
         var token = Workspace.Lifetime;
         _pollTask = PollAsync(token);
         if (Workspace.History is { } history && overview.CanMonitor)
@@ -149,6 +155,8 @@ public partial class MainWindowViewModel : ObservableObject
         Workspace.IsDisconnecting = true;
         try
         {
+            // While the connection is still usable, so the trace can be removed from the server.
+            await Queries.NPlusOne.StopAsync();
             Workspace.Cancel();
             await Task.WhenAll(_pollTask, _recordTask);
             await Workspace.CloseAsync();
@@ -157,6 +165,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             Workspace.Reset();
             foreach (var page in _pages) page.Clear();
+            Queries.NPlusOne.Forget();
             Connection.UpdateLastRecorded();
             // Put the saved details back, so reconnecting is one press.
             Connection.LoadConnections();
@@ -179,6 +188,7 @@ public partial class MainWindowViewModel : ObservableObject
         try
         {
             Workspace.History?.Clear();
+            Queries.NPlusOne.Forget();
             Queries.Clear();
             Overview.ClearHistory();
             Connection.UpdateLastRecorded();
@@ -194,12 +204,15 @@ public partial class MainWindowViewModel : ObservableObject
     private void OnSettingsChanged(AppSettings previous)
     {
         var next = Workspace.Settings;
+        // What was kept under the old masking choice can't be changed to the new one.
+        if (next.MaskSql != previous.MaskSql) Queries.NPlusOne.Forget();
         // The refresh interval, recording, the attention limits and the pattern limits leave the data on screen valid.
         var discard = next with
         {
             RefreshSeconds = previous.RefreshSeconds, RecordHistory = previous.RecordHistory, BlockedSeconds = previous.BlockedSeconds,
             TransactionMinutes = previous.TransactionMinutes, RunningSeconds = previous.RunningSeconds,
-            ChattyPerMinute = previous.ChattyPerMinute, ChattyMilliseconds = previous.ChattyMilliseconds
+            ChattyPerMinute = previous.ChattyPerMinute, ChattyMilliseconds = previous.ChattyMilliseconds,
+            DetectNPlusOne = previous.DetectNPlusOne
         } != previous;
         if (discard)
         {
@@ -208,6 +221,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         else Overview.BuildAttention();
         Settings.Changed();
+        Queries.NPlusOne.Sync();
         OnPropertyChanged(nameof(SidebarNote));
         Page.Enter();
     }

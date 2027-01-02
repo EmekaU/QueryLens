@@ -30,6 +30,12 @@ public interface IDiagnosticsSession
     Task<CounterReading> GetCountersAsync(DateTime? since, CancellationToken token);
     Task<IndexSnapshot> GetIndexesAsync(CancellationToken token);
     Task<IReadOnlyList<QueryHistory>> GetHistoryAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken token);
+    /// <summary>Whether this login may create the event session an N+1 trace needs.</summary>
+    Task<bool> CanTraceAsync(CancellationToken token);
+    Task StartTraceAsync(CancellationToken token);
+    /// <summary>Null when the trace is no longer running.</summary>
+    Task<TraceBatch?> ReadTraceAsync(CancellationToken token);
+    Task StopTraceAsync(CancellationToken token);
 }
 
 public interface IDiagnosticsSessionFactory

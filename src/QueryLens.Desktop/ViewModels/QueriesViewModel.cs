@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using QueryLens.Desktop.Services;
+using QueryLens.Data.Diagnostics;
 using QueryLens.Data.Models;
 using QueryLens.History;
 
@@ -13,7 +14,7 @@ namespace QueryLens.Desktop.ViewModels;
 /// </summary>
 public sealed partial class QueriesViewModel : PageViewModel
 {
-    public const int QueriesTab = 0, RanTab = 1, WaitsTab = 2, DeadlocksTab = 3, CompareTab = 4;
+    public const int QueriesTab = 0, RanTab = 1, WaitsTab = 2, DeadlocksTab = 3, NPlusOneTab = 4, CompareTab = 5;
     private const int EverythingCached = 0, SevenDays = 6, CustomRange = 7;
     private enum Source { Cache, Recorded, QueryStore }
 
@@ -69,9 +70,22 @@ public sealed partial class QueriesViewModel : PageViewModel
         Deadlocks = new(workspace) { Range = DeadlockRange };
         Compare = new(workspace, baselines);
         Deadlocks.Loaded += ShowRows;
+        NPlusOne = new(workspace) { Range = () => TryRange(out var from, out var to) ? (from, to) : null };
+        NPlusOne.Changed += ShowRows;
     }
 
     public DeadlocksViewModel Deadlocks { get; }
+    public NPlusOneViewModel NPlusOne { get; }
+    // Reading a query's shape means parsing it, so each text is read once.
+    private readonly Dictionary<string, string?> _shapes = [];
+
+    private NPlusOneRow? AsNPlusOne(QueryListRow row)
+    {
+        if (NPlusOne.All.Count == 0) return null;
+        if (!_shapes.TryGetValue(row.Sql, out var key))
+            _shapes[row.Sql] = key = NPlusOneDetector.Shape(row.Sql) is { } shape ? NPlusOneDetector.Key(shape) : null;
+        return NPlusOne.All.FirstOrDefault(f => f.Source.ChildKey == key && f.Database.Equals(row.Database, StringComparison.OrdinalIgnoreCase));
+    }
     public CompareViewModel Compare { get; }
     public string[] Ranges { get; } = ["Everything cached", "Last 15 minutes", "Last hour", "Last 6 hours", "Last 24 hours", "Last 3 days", "Last 7 days", "Custom"];
     /// <summary>The latest read, so callers can wait for it.</summary>
@@ -80,10 +94,12 @@ public sealed partial class QueriesViewModel : PageViewModel
     public override string Description => TabIndex switch
     {
         DeadlocksTab => "Server-wide · pairs of transactions that blocked each other until SQL Server rolled one back",
+        RanTab => "Mostly slow or stuck requests: those still running when QueryLens looks, every 10 seconds",
+        NPlusOneTab => "Found by watching calls to the connected database · a list query, then a lookup for each row",
         CompareTab => "Server-wide cached statements · what changed since a saved baseline",
         _ => "What has run · select a query to see everything known about it"
     };
-    public override bool IsOnDemand => TabIndex is DeadlocksTab or CompareTab;
+    public override bool IsOnDemand => TabIndex is DeadlocksTab or NPlusOneTab or CompareTab;
     public override bool CanRefresh => TabIndex switch
     {
         DeadlocksTab => Deadlocks.CanRefresh,
@@ -93,7 +109,8 @@ public sealed partial class QueriesViewModel : PageViewModel
     public bool IsCustomRange => RangeIndex == CustomRange;
     public bool HasRange => TabIndex != CompareTab;
     public bool ShowsQueries => !IsOnDemand;
-    public bool HasDatabaseFilter => TabIndex is QueriesTab or RanTab;
+    public bool ShowsSearch => ShowsQueries || TabIndex == NPlusOneTab;
+    public bool HasDatabaseFilter => TabIndex is QueriesTab or RanTab or NPlusOneTab;
     public bool HasGaps => GapNotice.Length > 0;
     public bool ShowsGaps => HasGaps && ShowsQueries;
     public bool HasSelected => Selected is not null;
@@ -102,6 +119,10 @@ public sealed partial class QueriesViewModel : PageViewModel
     public string EmptyText => _all.Count > 0 ? "No queries match these filters."
         : RangeIndex == EverythingCached ? "No cached queries yet. Run a workload, then refresh."
         : "Nothing recorded in this range. Query totals appear after about a minute of profiling.";
+
+    public bool NoRequests => Requests.Count == 0 && !Workspace.IsBusy;
+    public string NoRequestsText => (_report?.Requests.Count ?? 0) > 0 ? "No requests match these filters."
+        : "No slow or stuck requests were caught in this time range.\nQuick queries usually finish unseen. They are counted under Queries.";
 
     public void Connected(string database) => _database = database;
 
@@ -117,8 +138,10 @@ public sealed partial class QueriesViewModel : PageViewModel
         if (!IsVisible) return;
         if (TabIndex == DeadlocksTab) _ = Deadlocks.RefreshAsync(true);
         else if (TabIndex == CompareTab) Compare.Enter();
+        else if (TabIndex == NPlusOneTab) { NPlusOne.Reload(); ShowRows(); }
         else
         {
+            NPlusOne.Reload();
             Reload(false);
             _ = Deadlocks.RefreshAsync(false);
         }
@@ -128,6 +151,8 @@ public sealed partial class QueriesViewModel : PageViewModel
     {
         if (TabIndex == DeadlocksTab) return Deadlocks.RefreshAsync(true);
         if (TabIndex == CompareTab) return Compare.RefreshAsync(true);
+        NPlusOne.Reload();
+        if (TabIndex == NPlusOneTab) return Task.CompletedTask;
         if (force) _ = Deadlocks.RefreshAsync(true);
         // The timer only re-reads the cache, and no faster than it changes.
         else if (RangeIndex != EverythingCached || DateTimeOffset.UtcNow - _loadedAt < TimeSpan.FromSeconds(30)) return Task.CompletedTask;
@@ -138,6 +163,7 @@ public sealed partial class QueriesViewModel : PageViewModel
     public override void Tick()
     {
         // A range that ends now keeps moving. Query Store is only read when asked.
+        if (TabIndex != CompareTab) NPlusOne.Reload();
         if (IsOnDemand) return;
         if (RangeIndex is > EverythingCached and < SevenDays && _source == Source.Recorded) Reload(false);
         // Waits come from the local recording, so they keep up even when the queries came from Query Store.
@@ -152,20 +178,22 @@ public sealed partial class QueriesViewModel : PageViewModel
         ClearRows();
         Deadlocks.Clear();
         Compare.Clear();
+        NPlusOne.Forget();
     }
 
     public void ClearRows()
     {
         _load++;
         _loadedAt = default;
-        _all = []; _report = null; WaitsNote = "";
+        _all = []; _report = null; WaitsNote = ""; _shapes.Clear();
         Rows = []; Selected = null; Requests = []; SelectedRequest = null; Waits = [];
+        Raise(nameof(NoRequests), nameof(NoRequestsText));
         Notice = GapNotice = "";
     }
 
     public void Busy()
     {
-        Raise(nameof(NoRows));
+        Raise(nameof(NoRows), nameof(NoRequests));
     }
 
     /// <summary>The last hour, on the given tab.</summary>
@@ -383,6 +411,7 @@ public sealed partial class QueriesViewModel : PageViewModel
         var flagged = _all.Select(r => r with
         {
             IsChatty = r.Statement.Length > 0 ? chatty.Contains(r.Statement) : r.Hash.Length > 0 && chattyKeys.Contains(Key(r.Database, r.Hash)),
+            IsNPlusOne = AsNPlusOne(r) is not null,
             HasDeadlock = r.Hash.Length > 0 && Deadlocks.Involving(r.Database, r.Hash).Count > 0
         });
         var shown = flagged.Where(r => (!FlaggedOnly || r.Flag.Length > 0) && InDatabase(r.Database) && Search.Matches(search, r.Hash, r.Sql));
@@ -409,7 +438,8 @@ public sealed partial class QueriesViewModel : PageViewModel
 
         var waits = (_report?.Waits ?? []).Where(w => Search.Matches(search, w.WaitType)).Select(w => new WaitRow(w.WaitType, w.Milliseconds, w.Tasks)).ToArray();
         if (!waits.SequenceEqual(Waits)) Waits = waits;
-        Raise(nameof(NoRows), nameof(EmptyText));
+        NPlusOne.Show(p => InDatabase(p.Database) && Search.Matches(search, p.Source.ParentSql, p.Source.ChildSql));
+        Raise(nameof(NoRows), nameof(EmptyText), nameof(NoRequests), nameof(NoRequestsText));
     }
 
     private bool InDatabase(string database) => SelectedDatabase is null or AllDatabases
@@ -420,6 +450,7 @@ public sealed partial class QueriesViewModel : PageViewModel
         var chosen = SelectedDatabase ?? AllDatabases;
         var names = _all.Select(r => r.Database)
             .Concat((_report?.Requests ?? []).Select(r => r.DatabaseName ?? "Unknown database"))
+            .Concat(NPlusOne.All.Select(p => p.Database))
             // The chosen one stays, even when this range has nothing from it.
             .Concat(chosen == AllDatabases ? [] : [chosen])
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
@@ -472,10 +503,13 @@ public sealed partial class QueriesViewModel : PageViewModel
         DeadlockText = deadlocks.Count == 0 ? null
             : string.Join("\n\n\n", deadlocks.Take(5).Select(d => $"-- Deadlock at {d.Time}\n{d.Details}"));
 
-        PatternsHeader = row.IsChatty ? "Patterns (chatty)" : "Patterns";
-        PatternSummary = row.IsChatty
-            ? "Chatty: quick each time but run very often. Check the code for a query inside a loop."
+        var traced = AsNPlusOne(row);
+        PatternsHeader = traced is not null ? "Patterns (N+1)" : row.IsChatty ? "Patterns (chatty)" : "Patterns";
+        var chatty = row.IsChatty ? "Chatty: quick each time but run very often. Check the code for a query inside a loop."
             : "This query was not run often enough to be marked chatty.";
+        PatternSummary = traced is null ? chatty
+            : $"N+1: a query returned {traced.Rows:N0} rows, then this one ran {traced.Runs:N0} times on the same connection. The query that came first:\n{traced.Source.ParentSql}"
+                + (row.IsChatty ? "\n\n" + chatty : "");
     }
 
     private async Task LoadSightingsAsync(QueryListRow row, int load)
@@ -555,7 +589,7 @@ public sealed partial class QueriesViewModel : PageViewModel
     partial void OnTabIndexChanged(int value)
     {
         Workspace.SampleStatus = "";
-        Raise(nameof(HasDatabaseFilter), nameof(Description), nameof(IsOnDemand), nameof(CanRefresh), nameof(HasRange), nameof(ShowsQueries), nameof(ShowsGaps));
+        Raise(nameof(ShowsSearch), nameof(HasDatabaseFilter), nameof(Description), nameof(IsOnDemand), nameof(CanRefresh), nameof(HasRange), nameof(ShowsQueries), nameof(ShowsGaps));
         ShowTab();
     }
 }

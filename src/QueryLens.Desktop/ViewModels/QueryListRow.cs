@@ -8,9 +8,11 @@ public sealed record QueryListRow(string Database, string Hash, string Sql, long
     public string Statement { get; init; } = "";
     public int? MaxDop { get; init; }
     public bool IsChatty { get; init; }
+    /// <summary>Set when a trace saw it run once for each row of another query.</summary>
+    public bool IsNPlusOne { get; init; }
     public bool HasDeadlock { get; init; }
 
-    public string Flag => string.Join(" · ", new[] { IsChatty ? "Chatty" : null, HasDeadlock ? "Deadlock" : null }.OfType<string>());
+    public string Flag => string.Join(" · ", new[] { IsNPlusOne ? "N+1" : null, IsChatty ? "Chatty" : null, HasDeadlock ? "Deadlock" : null }.OfType<string>());
     public string Preview => Display.Preview(Sql);
     public double AverageCpu => Calls > 0 ? CpuMilliseconds / Calls : 0;
     public double AverageElapsed => Calls > 0 ? ElapsedMilliseconds / Calls : 0;

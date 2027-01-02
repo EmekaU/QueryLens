@@ -20,6 +20,8 @@ public sealed record AppSettings
     /// <summary>Never saved: every start of the app begins with masking on.</summary>
     [JsonIgnore] public bool MaskSql { get; init; } = true;
     public bool RecordHistory { get; init; } = true;
+    /// <summary>Traces the server while connected, which needs more permission than anything else here.</summary>
+    public bool DetectNPlusOne { get; init; }
     public int BlockedSeconds { get; init; } = 5;
     public int TransactionMinutes { get; init; } = 1;
     public int RunningSeconds { get; init; } = 30;

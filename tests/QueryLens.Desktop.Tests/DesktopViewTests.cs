@@ -157,6 +157,10 @@ public sealed class DesktopViewTests
         // Moving the range changes the results without pressing anything.
         queries.ToDate = queries.FromDate!.Value.AddDays(-1);
         Assert.Empty(queries.Requests);
+        Assert.True(queries.NoRequests);
+        Assert.Contains("Quick queries usually finish unseen", queries.NoRequestsText);
+        Dispatcher.UIThread.RunJobs();
+        SaveFrame(window, "no-requests.png");
         vm.Overview.OpenAttentionCommand.Execute(new AttentionRow("Blocked", "", 52, true));
         Assert.Equal(1, vm.PageIndex);
         Assert.Equal(52, vm.Activity.SelectedSession?.Id);
