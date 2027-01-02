@@ -54,7 +54,7 @@ public sealed class ServiceTests
         var activity = new ActivityQueries(adapter);
         var performance = new PerformanceQueries(adapter);
         using var session = new SqlServerDiagnosticsSession(new ServerQueries(adapter), activity, performance,
-            new StorageQueries(adapter), new IndexQueries(adapter), TimeProvider.System, settings);
+            new StorageQueries(adapter), new IndexQueries(adapter), new TraceQueries(adapter), TimeProvider.System, settings);
         var token = TestContext.Current.CancellationToken;
         await session.InspectAsync(token);
         var first = await session.GetWorkloadAsync(false, token);
@@ -125,7 +125,7 @@ public sealed class ServiceTests
 
     private static SqlServerDiagnosticsSession Create(CountingAdapter adapter, TimeProvider clock, SettingsStore? settings = null) =>
         new(new ServerQueries(adapter), new ActivityQueries(adapter), new PerformanceQueries(adapter),
-            new StorageQueries(adapter), new IndexQueries(adapter), clock, settings);
+            new StorageQueries(adapter), new IndexQueries(adapter), new TraceQueries(adapter), clock, settings);
 
     private sealed class TestClock : TimeProvider
     {

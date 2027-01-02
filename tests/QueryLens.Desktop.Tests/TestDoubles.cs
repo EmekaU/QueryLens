@@ -76,6 +76,14 @@ internal sealed class FakeSession : IDiagnosticsSession
         IndexCalls++;
         return Task.FromResult(new IndexSnapshot(DateTimeOffset.UtcNow, [], []));
     }
+    public bool MayTrace = true;
+    public int TraceStarts, TraceStops;
+    public bool Tracing;
+    public IReadOnlyList<TracedCall> Calls = [];
+    public Task<bool> CanTraceAsync(CancellationToken token) => Task.FromResult(MayTrace);
+    public Task StartTraceAsync(CancellationToken token) { TraceStarts++; Tracing = true; return Task.CompletedTask; }
+    public Task<TraceBatch?> ReadTraceAsync(CancellationToken token) => Task.FromResult(Tracing ? new TraceBatch(Calls, Calls.Count, Calls.Count) : null);
+    public Task StopTraceAsync(CancellationToken token) { TraceStops++; Tracing = false; return Task.CompletedTask; }
     public Task<IReadOnlyList<QueryHistory>> GetHistoryAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken token)
     {
         HistoryCalls++;

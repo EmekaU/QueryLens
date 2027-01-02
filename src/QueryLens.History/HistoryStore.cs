@@ -61,6 +61,9 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
             CREATE INDEX IF NOT EXISTS queries_time ON queries (server, last);
             CREATE INDEX IF NOT EXISTS queries_statement ON queries (server, statement, last);
             CREATE INDEX IF NOT EXISTS requests_time ON requests (server, last, first);
+            CREATE TABLE IF NOT EXISTS patterns (server TEXT, db TEXT, parent TEXT, child TEXT, hour INTEGER, times INTEGER,
+                rows INTEGER, runs INTEGER, last INTEGER, parent_text TEXT, child_text TEXT, masked INTEGER,
+                PRIMARY KEY (server, db, parent, child, hour));
             """);
         // Added after the first release. Rows saved before then stay NULL, and keep their text in the sql column.
         db.Execute("CREATE TABLE IF NOT EXISTS texts (hash TEXT PRIMARY KEY, sql TEXT NOT NULL)");
@@ -122,6 +125,59 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                 }, tx);
             }
             tx.Commit();
+        }
+    }
+
+    /// <summary>
+    /// Counts N+1 cases. A pattern has one row for each hour it was seen, however often that was,
+    /// and its two SQL texts are kept once.
+    /// </summary>
+    public void AddPatterns(string server, string database, IReadOnlyList<NPlusOneMatch> matches, bool masked)
+    {
+        if (matches.Count == 0) return;
+        lock (_sync)
+        {
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            var oldest = Now - (long)Retention.TotalMilliseconds;
+            foreach (var m in matches)
+            {
+                var at = new DateTimeOffset(DateTime.SpecifyKind(m.At, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+                if (at < oldest) continue;
+                db.Execute("""
+                    INSERT INTO patterns VALUES (@server, @database, @parent, @child, @hour, 1, @Rows, @Runs, @at, @parentText, @childText, @masked)
+                    ON CONFLICT (server, db, parent, child, hour) DO UPDATE SET times = times + 1,
+                        rows = CASE WHEN @Runs > runs THEN @Rows ELSE rows END, runs = MAX(runs, @Runs), last = MAX(last, @at)
+                    """, new
+                {
+                    server, database, parent = NPlusOneDetector.Key(m.ParentShape), child = NPlusOneDetector.Key(m.ChildShape),
+                    hour = at - at % 3_600_000, m.Rows, m.Runs, at, masked,
+                    parentText = Keep(db, tx, m.ParentSql), childText = Keep(db, tx, m.ChildSql)
+                }, tx);
+            }
+            tx.Commit();
+        }
+    }
+
+    /// <summary>The patterns seen between two times, to the nearest hour. Most lookups first.</summary>
+    public IReadOnlyList<RecordedPattern> ReadPatterns(string server, DateTimeOffset from, DateTimeOffset to, bool mask)
+    {
+        lock (_sync)
+        {
+            if (!File.Exists(path)) return [];
+            using var db = Open();
+            var start = Math.Max(from.ToUnixTimeMilliseconds(), Now - (long)Retention.TotalMilliseconds);
+            // SQLite takes the bare columns from the row holding MAX(p.runs).
+            return db.Query<(string Db, string Parent, string Child, long Times, long Rows, long Runs, long Last, string ParentSql, string ChildSql, long Masked)>("""
+                    SELECT p.db, p.parent, p.child, SUM(p.times), p.rows, MAX(p.runs), MAX(p.last), a.sql, b.sql, p.masked
+                    FROM patterns p JOIN texts a ON a.hash = p.parent_text JOIN texts b ON b.hash = p.child_text
+                    WHERE p.server = @server AND p.last >= @start AND p.hour <= @end
+                    GROUP BY p.db, p.parent, p.child ORDER BY SUM(p.times) * MAX(p.runs) DESC LIMIT @limit
+                    """, new { server, start, end = to.ToUnixTimeMilliseconds(), limit = RowLimit })
+                .Select(r => new RecordedPattern(r.Db, r.Parent, r.Child,
+                    mask && r.Masked == 0 ? SqlTextMasker.Mask(r.ParentSql)! : r.ParentSql,
+                    mask && r.Masked == 0 ? SqlTextMasker.Mask(r.ChildSql)! : r.ChildSql,
+                    r.Times, r.Rows, (int)r.Runs, Time(r.Last))).ToList();
         }
     }
 
@@ -433,13 +489,15 @@ public sealed class HistoryStore(string path, TimeProvider? clock = null)
                 DELETE FROM queries WHERE last < @oldest;
                 DELETE FROM waits WHERE last < @oldest;
                 DELETE FROM deadlock_links WHERE at < @oldest;
+                DELETE FROM patterns WHERE last < @oldest;
                 DELETE FROM counter_coverage WHERE last < @oldest;
                 DELETE FROM readings WHERE last < @oldest;
                 DELETE FROM counters WHERE server NOT IN (SELECT server FROM readings);
                 DELETE FROM baselines WHERE server NOT IN (SELECT server FROM readings);
                 DELETE FROM wait_counters WHERE server NOT IN (SELECT server FROM readings);
                 DELETE FROM texts WHERE hash NOT IN (
-                    SELECT text FROM queries WHERE text IS NOT NULL UNION SELECT text FROM requests WHERE text IS NOT NULL);
+                    SELECT text FROM queries WHERE text IS NOT NULL UNION SELECT text FROM requests WHERE text IS NOT NULL
+                    UNION SELECT parent_text FROM patterns UNION SELECT child_text FROM patterns);
                 """, new { oldest = Now - (long)Retention.TotalMilliseconds });
         }
     }

@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<ServerQueries>();
         services.AddScoped<StorageQueries>();
         services.AddScoped<IndexQueries>();
+        services.AddScoped<TraceQueries>();
         services.AddScoped(sp => new ActivityQueries(sp.GetRequiredService<IAdapter>(), maskSqlText: true));
         services.AddScoped(sp => new PerformanceQueries(sp.GetRequiredService<IAdapter>(), maskSqlText: true));
         services.AddScoped<IDiagnosticsSession, SqlServerDiagnosticsSession>();

@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:QueryLens.Desktop.ViewModels" xmlns:views="using:QueryLens.Desktop.Views"
+             x:Class="QueryLens.Desktop.Views.NPlusOneView" x:DataType="vm:NPlusOneViewModel">
+    <Grid RowDefinitions="Auto,*,Auto,*" Margin="0,6,0,0">
+        <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,6" />
+        <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" MinHeight="120">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Database" Binding="{ReflectionBinding Database}" Width="120" />
+                <DataGridTextColumn Header="Lookup" Binding="{ReflectionBinding Preview}" Width="*" />
+                <DataGridTextColumn Binding="{ReflectionBinding Rows, StringFormat='{}{0:N0}'}" SortMemberPath="Rows" Width="110">
+                    <DataGridTextColumn.Header><TextBlock Text="List rows" Background="Transparent" ToolTip.Tip="Rows the first query returned, in the largest case seen." /></DataGridTextColumn.Header>
+                </DataGridTextColumn>
+                <DataGridTextColumn Binding="{ReflectionBinding Runs, StringFormat='{}{0:N0}'}" SortMemberPath="Runs" Width="110">
+                    <DataGridTextColumn.Header><TextBlock Text="Lookups" Background="Transparent" ToolTip.Tip="Times the lookup ran after it, in the largest case seen." /></DataGridTextColumn.Header>
+                </DataGridTextColumn>
+                <DataGridTextColumn Binding="{ReflectionBinding Times, StringFormat='{}{0:N0}'}" SortMemberPath="Times" Width="90">
+                    <DataGridTextColumn.Header><TextBlock Text="Times" Background="Transparent" ToolTip.Tip="How often this pattern happened, counted by the hour." /></DataGridTextColumn.Header>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Last seen" Binding="{ReflectionBinding Seen}" SortMemberPath="SeenValue" Width="130" />
+            </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Grid.Row="1" Text="No N+1 found in this time range." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !Rows.Count}" />
+        <GridSplitter Grid.Row="2" Height="8" ResizeDirection="Rows" Background="Transparent" />
+        <Border Grid.Row="3" Classes="card" Padding="0" IsVisible="{Binding HasSelected}">
+            <views:SqlBox Text="{Binding Selected.Sql}" />
+        </Border>
+    </Grid>
+</UserControl>

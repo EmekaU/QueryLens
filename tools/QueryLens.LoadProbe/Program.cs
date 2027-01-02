@@ -41,7 +41,7 @@ var orderCount = await observer.ExecuteScalarAsync<int>(new CommandDefinition(
     "SELECT OrderCount FROM dbo.LabMetadata;", cancellationToken: token));
 if (orderCount < 1) throw new InvalidOperationException("Expected seeded disposable PerformanceLab.");
 using var session = new SqlServerDiagnosticsSession(new ServerQueries(adapter), new ActivityQueries(adapter),
-    new PerformanceQueries(adapter), new StorageQueries(adapter), new IndexQueries(adapter), TimeProvider.System);
+    new PerformanceQueries(adapter), new StorageQueries(adapter), new IndexQueries(adapter), new TraceQueries(adapter), TimeProvider.System);
 var overview = await session.InspectAsync(token);
 if (!overview.CanMonitor) throw new InvalidOperationException("Monitoring permission is required.");
 var rows = new List<Measurement>();

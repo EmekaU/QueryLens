@@ -37,3 +37,7 @@ public sealed record HistoryReport(IReadOnlyList<Period> Recorded, IReadOnlyList
     /// <summary>Intervals between successful counter readings, not merely live sampling coverage.</summary>
     public IReadOnlyList<Period> CounterCoverage { get; init; } = [];
 }
+
+/// <summary>An N+1 seen in a time range. Rows and Runs are from the largest case.</summary>
+public sealed record RecordedPattern(string Database, string ParentKey, string ChildKey, string ParentSql, string ChildSql,
+    long Times, long Rows, int Runs, DateTimeOffset LastSeen);

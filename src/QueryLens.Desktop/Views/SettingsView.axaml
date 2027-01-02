@@ -18,6 +18,14 @@
                 </StackPanel>
             </Border>
             <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="N+1 detection" Classes="section" />
+                    <CheckBox Content="Detect N+1 queries while connected" IsChecked="{Binding DetectNPlusOne}" />
+                    <TextBlock Text="Finds a query that returns rows followed by another run for each of them. Results are under Queries, N+1." Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Needs a login with ALTER ANY EVENT SESSION and VIEW SERVER STATE, such as an admin. While on, every server you connect to gets a temporary event session, removed when you disconnect. It captures SQL with its values. Use it on development and test servers." />
+                </StackPanel>
+            </Border>
+            <Border Classes="card">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Refresh" Classes="section" />
                     <Grid ColumnDefinitions="*,140">

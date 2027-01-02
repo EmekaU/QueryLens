@@ -11,7 +11,7 @@ namespace QueryLens.Desktop.Services;
 /// </summary>
 public sealed class SqlServerDiagnosticsSession(
     ServerQueries server, ActivityQueries activity, PerformanceQueries performance,
-    StorageQueries storage, IndexQueries indexes, TimeProvider clock, SettingsStore? settings = null) : IDiagnosticsSession, IDisposable
+    StorageQueries storage, IndexQueries indexes, TraceQueries trace, TimeProvider clock, SettingsStore? settings = null) : IDiagnosticsSession, IDisposable
 {
     private readonly SettingsStore _settings = settings ?? new SettingsStore();
     private AppSettings? _applied;
@@ -144,6 +144,22 @@ public sealed class SqlServerDiagnosticsSession(
         if (_overview?.QueryStoreState is not ("READ_WRITE" or "READ_ONLY"))
             throw new InvalidOperationException("Query Store history is unavailable for this connection.");
         return await performance.GetQueryHistoryAsync(from, to, _options.HistoryQueries, token);
+    }, token);
+
+    public Task<bool> CanTraceAsync(CancellationToken token) => SerialAsync(() => trace.CanTraceAsync(token), token);
+
+    public Task StartTraceAsync(CancellationToken token) => SerialAsync(async () =>
+    {
+        await trace.StartAsync(token);
+        return true;
+    }, token);
+
+    public Task<TraceBatch?> ReadTraceAsync(CancellationToken token) => SerialAsync(() => trace.ReadAsync(_options.MaskSql, token), token);
+
+    public Task StopTraceAsync(CancellationToken token) => SerialAsync(async () =>
+    {
+        await trace.StopAsync(token);
+        return true;
     }, token);
 
     private void RequireMonitoring()

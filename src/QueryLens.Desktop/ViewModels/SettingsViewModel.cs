@@ -26,6 +26,7 @@ public sealed partial class SettingsViewModel(Workspace workspace, Action delete
     public bool MaskSql { get => Current.MaskSql; set => Workspace.Change(Current with { MaskSql = value }); }
     public bool IsUnmasked => !MaskSql;
     public bool RecordHistory { get => Current.RecordHistory; set => Workspace.Change(Current with { RecordHistory = value }); }
+    public bool DetectNPlusOne { get => Current.DetectNPlusOne; set => Workspace.Change(Current with { DetectNPlusOne = value }); }
     public int RefreshSeconds { get => Current.RefreshSeconds; set => Workspace.Change(Current with { RefreshSeconds = value }); }
     public int BlockedSeconds { get => Current.BlockedSeconds; set => Workspace.Change(Current with { BlockedSeconds = value }); }
     public int TransactionMinutes { get => Current.TransactionMinutes; set => Workspace.Change(Current with { TransactionMinutes = value }); }
@@ -41,7 +42,7 @@ public sealed partial class SettingsViewModel(Workspace workspace, Action delete
     [RelayCommand]
     private void DeleteHistory() => deleteHistory();
 
-    public void Changed() => Raise(nameof(MaskSql), nameof(IsUnmasked), nameof(RecordHistory), nameof(RefreshSeconds), nameof(BlockedSeconds),
+    public void Changed() => Raise(nameof(MaskSql), nameof(IsUnmasked), nameof(RecordHistory), nameof(DetectNPlusOne), nameof(RefreshSeconds), nameof(BlockedSeconds),
         nameof(TransactionMinutes), nameof(RunningSeconds), nameof(ChattyPerMinute),
         nameof(ChattyMilliseconds), nameof(ActivityRows), nameof(TopQueries), nameof(TableLimit), nameof(HistoryLimit), nameof(IndexLimit));
 }

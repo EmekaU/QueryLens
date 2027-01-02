@@ -50,6 +50,7 @@ See `packaging/windows/README.md` for details and the Windows acceptance checkli
 
 ## Good to know
 
+- **Detect N+1 queries** in Settings (off by default) finds a query run once for each row of another, and lists it under Queries. It needs `ALTER ANY EVENT SESSION` and `VIEW SERVER STATE`, and keeps a temporary event session on the server while connected. Use it on development and test servers.
 - Values in SQL text are hidden by default. You can show them in Settings.
 - While connected, it keeps 3 days of history on your computer. If values are shown, they are saved too.
 - **Remember password** stores it encrypted, but anyone who can read your files can decrypt it.
